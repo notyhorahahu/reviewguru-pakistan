@@ -8,7 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { query } from './db';
-import { getBestOf, getBusinesses, getProfessionals } from './content';
+import { getBestOf, getBusinesses, getProfessionals, setDbDegraded } from './content';
+import { logWarn } from './logger';
 import { bayesianScore } from './ranking';
 import type { Business, Professional, ProfessionalType } from './types';
 
@@ -128,11 +129,27 @@ export interface ReviewAggregates {
 
 export async function getReviewAggregates(): Promise<ReviewAggregates> {
 	const empty: ReviewAggregates = { bySlug: new Map(), globalMean: 0 };
-	// 1) DB, one GROUP BY query.
+	// 1) DB, one GROUP BY query. Approved-only (migration 005): pending /
+	// rejected / hidden reviews must never count. If the status column
+	// does not exist yet (migration 005 not applied), retry without the
+	// filter — a missing column means no native reviews exist yet, so the
+	// plain count is exactly the approved google-maps imports.
 	try {
-		const res = await query<{ business_slug: string; n: string; avg: string }>(
-			'SELECT business_slug, COUNT(*) AS n, AVG(rating) AS avg FROM reviews GROUP BY business_slug',
-		);
+		let res: { rows: Array<{ business_slug: string; n: string; avg: string }> };
+		try {
+			res = await query<{ business_slug: string; n: string; avg: string }>(
+				"SELECT business_slug, COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status IS NULL OR status = 'approved' GROUP BY business_slug",
+			);
+		} catch (err) {
+			const code =
+				typeof err === 'object' && err !== null && 'code' in err
+					? (err as { code?: unknown }).code
+					: undefined;
+			if (code !== '42703') throw err;
+			res = await query<{ business_slug: string; n: string; avg: string }>(
+				'SELECT business_slug, COUNT(*) AS n, AVG(rating) AS avg FROM reviews GROUP BY business_slug',
+			);
+		}
 		if (res.rows.length > 0 || (await dbHasBusinesses())) {
 			const bySlug = new Map<string, ReviewAggregate>();
 			let totalSum = 0;
@@ -144,13 +161,20 @@ export async function getReviewAggregates(): Promise<ReviewAggregates> {
 				totalSum += avg * count;
 				totalCount += count;
 			}
+			setDbDegraded(false);
 			return {
 				bySlug,
 				globalMean: totalCount > 0 ? totalSum / totalCount : 0,
 			};
 		}
-	} catch {
-		// DB unreachable / unset — fall through to the seed file.
+	} catch (err) {
+		// DB unreachable / unset — LOUD fallback (SEC-03/SEC-09): log
+		// the real error and set the degraded flag, then fall through
+		// to the seed file. Never silent again.
+		setDbDegraded(true);
+		logWarn('db_fallback: getReviewAggregates DB read failed, serving seed aggregates', {
+			route: 'site.getReviewAggregates',
+		}, err);
 	}
 	// 2) Seed file.
 	try {
@@ -173,7 +197,10 @@ export async function getReviewAggregates(): Promise<ReviewAggregates> {
 			totalCount += 1;
 		}
 		return { bySlug, globalMean: totalCount > 0 ? totalSum / totalCount : 0 };
-	} catch {
+	} catch (err) {
+		logWarn('seed_load_failed: getReviewAggregates could not read seed file', {
+			route: 'site.getReviewAggregates',
+		}, err);
 		return empty;
 	}
 }

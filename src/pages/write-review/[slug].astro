@@ -1,15 +1,21 @@
 ---
 // Write a review. Server-rendered (prerender = false).
-// On submit the draft is saved to localStorage on the visitor's own
-// device. Star rating, character counter and the 40-character minimum
-// are all enforced client-side.
+// Sign-in required: logged-out visitors see a sign-in prompt (with a
+// link back here), never a dead form. Submitting POSTs to
+// /api/reviews (CSRF + session); new reviews start status='pending'
+// and appear only after moderation. The draft is still saved to
+// localStorage while writing, as a convenience — the SUBMIT goes to
+// the API, and the draft is cleared on success.
 export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessBySlug } from '../../lib/content';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
 
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
 const { slug } = Astro.params;
 const business = slug ? await getBusinessBySlug(slug) : null;
+const user = business ? await getCurrentUserSafe(Astro.cookies) : null;
 
 if (!business) {
 	Astro.response.status = 404;
@@ -20,7 +26,7 @@ if (!business) {
 	title={business ? `Write a review for ${business.name}` : 'Write a review'}
 	description={
 		business
-			? `Share your experience at ${business.name} in ${business.cityName}. Your draft is saved on this device.`
+			? `Share your experience at ${business.name} in ${business.cityName}. Sign in to submit — new reviews are checked by a moderator before they appear.`
 			: 'Write a review on ReviewGuru Pakistan.'
 	}
 >
@@ -41,6 +47,48 @@ if (!business) {
 					</a>
 				</p>
 			</div>
+		) : !user ? (
+			<div class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+				<nav aria-label="Breadcrumb" class="text-sm text-meta">
+					<a href="/" class="hover:text-brand">Home</a>
+					<span aria-hidden="true"> / </span>
+					<a href={`/biz/${business.slug}`} class="hover:text-brand">
+						{business.name}
+					</a>
+					<span aria-hidden="true"> / </span>
+					<span class="text-body" aria-current="page">Write a review</span>
+				</nav>
+
+				<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink">
+					Write a review for {business.name}
+				</h1>
+				<p class="mt-2 text-body">
+					{business.address}, {business.cityName}
+				</p>
+				<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-6" role="status">
+					<p class="text-lg font-bold text-ink">Sign in to write a review</p>
+					<p class="mt-1 leading-relaxed text-body">
+						Reviews are tied to an account, so readers know they come from a real
+						person. Sign in (or create a free account) and you will come straight
+						back here to write your review. New reviews are checked by a moderator
+						before they appear.
+					</p>
+					<p class="mt-4 flex flex-wrap gap-3">
+						<a
+							href={`/login?next=/write-review/${business.slug}`}
+							class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						>
+							Sign in
+						</a>
+						<a
+							href={`/register?next=/write-review/${business.slug}`}
+							class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+						>
+							Create an account
+						</a>
+					</p>
+				</div>
+			</div>
 		) : (
 			<div class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
 				<nav aria-label="Breadcrumb" class="text-sm text-meta">
@@ -60,7 +108,8 @@ if (!business) {
 					{business.address}, {business.cityName}
 				</p>
 				<p class="mt-4 rounded-2xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body">
-					Write your review now — your draft is saved on this device.
+					Your review is checked by a moderator before it appears. While you write,
+					a draft is saved on this device.
 				</p>
 
 				<form id="review-form" class="mt-6 space-y-6" novalidate>
@@ -126,7 +175,7 @@ if (!business) {
 						<textarea
 							id="review-text"
 							rows="6"
-							maxlength="4000"
+							maxlength="5000"
 							placeholder="What was it really like? What did you order, how was the service, would you go back?"
 							class="mt-2 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink placeholder:text-meta focus:border-brand focus:outline-none"
 						></textarea>
@@ -135,7 +184,7 @@ if (!business) {
 								Your review needs at least 40 characters — tell us a little more about your visit.
 							</p>
 							<p class="ml-auto shrink-0 text-sm text-meta">
-								<span id="char-count">0</span>/4000
+								<span id="char-count">0</span>/5000
 							</p>
 						</div>
 					</div>
@@ -169,29 +218,30 @@ if (!business) {
 						</span>
 					</label>
 					<p id="policy-error" class="hidden text-sm font-medium text-brand" role="alert">
-						Please agree to the Content Policy before saving your draft.
+						Please agree to the Content Policy before submitting your review.
 					</p>
 
 					<button
 						type="submit"
-						class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark sm:w-auto sm:px-8"
+						class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 sm:w-auto sm:px-8"
 					>
-						Save my review draft
+						Submit my review
 					</button>
+					<p id="submit-error" class="hidden text-sm font-medium text-brand" role="alert"></p>
 					<p class="text-sm text-meta">
-						Your draft is saved on this device only.
+						Your review will appear after moderation. While you write, a draft is saved on this device only.
 					</p>
 				</form>
 
-				<!-- Saved-draft message (hidden until submit) -->
+				<!-- Submitted message (hidden until the API accepts the review) -->
 				<div
-					id="draft-saved"
+					id="review-submitted"
 					class="mt-6 hidden rounded-2xl border border-line bg-cream-soft p-6"
 					role="status"
 				>
-					<p class="text-lg font-bold text-ink">Thanks — your review is saved as a draft.</p>
+					<p class="text-lg font-bold text-ink">Review submitted — thank you!</p>
 					<p class="mt-1 leading-relaxed text-body">
-						Your review is saved on this device as a draft.
+						Your review will appear after moderation. Taking you back to {business.name}…
 					</p>
 					<p class="mt-4 flex flex-wrap gap-3">
 						<a
@@ -200,13 +250,12 @@ if (!business) {
 						>
 							Back to {business.name}
 						</a>
-						<button
-							id="clear-draft"
-							type="button"
+						<a
+							href="/account"
 							class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
 						>
-							Delete this draft
-						</button>
+							My reviews
+						</a>
 					</p>
 				</div>
 			</div>
@@ -214,9 +263,11 @@ if (!business) {
 	}
 </BaseLayout>
 
-<script define:vars={{ slug: business?.slug ?? '' }}>
-	// Write-a-review form: stars, live counter, 40-char minimum, and a
-	// draft save to localStorage on the visitor's own device.
+<script define:vars={{ slug: business?.slug ?? '', csrfToken }}>
+	// Write-a-review form: stars, live counter, 40-char minimum, and
+	// submit to POST /api/reviews (CSRF + session). A draft is kept in
+	// localStorage while writing, as a convenience only — the SUBMIT
+	// goes to the API, and the draft is cleared on success.
 	const form = document.getElementById('review-form');
 	if (form) {
 		const DRAFT_KEY = `rg-review-draft:${slug}`;
@@ -230,8 +281,9 @@ if (!business) {
 		const visitInput = document.getElementById('visit-date');
 		const policyBox = document.getElementById('policy-agree');
 		const policyError = document.getElementById('policy-error');
-		const savedBox = document.getElementById('draft-saved');
-		const clearBtn = document.getElementById('clear-draft');
+		const submitError = document.getElementById('submit-error');
+		const submittedBox = document.getElementById('review-submitted');
+		const submitBtn = form.querySelector('button[type="submit"]');
 		let rating = 0;
 
 		const STAR_OFF = '#e7e5e4';
@@ -251,6 +303,7 @@ if (!business) {
 				paintStars(rating);
 				if (ratingLabel) ratingLabel.textContent = `${rating} star${rating > 1 ? 's' : ''} — ${LABELS[rating]}`;
 				if (ratingError) ratingError.classList.add('hidden');
+				saveDraft();
 			});
 			btn.addEventListener('mouseenter', () => paintStars(i + 1));
 			btn.addEventListener('mouseleave', () => paintStars(rating));
@@ -261,7 +314,30 @@ if (!business) {
 			if (charCount) charCount.textContent = String(len);
 			if (len >= 40 && reviewError) reviewError.classList.add('hidden');
 		}
-		textInput.addEventListener('input', updateCount);
+
+		function saveDraft() {
+			try {
+				localStorage.setItem(
+					DRAFT_KEY,
+					JSON.stringify({
+						businessSlug: slug,
+						rating,
+						title: (titleInput.value || '').trim(),
+						text: (textInput.value || '').trim(),
+						visitDate: visitInput.value || null,
+						savedAt: new Date().toISOString(),
+					}),
+				);
+			} catch {
+				// Storage unavailable — the form still works.
+			}
+		}
+		textInput.addEventListener('input', () => {
+			updateCount();
+			saveDraft();
+		});
+		titleInput.addEventListener('input', saveDraft);
+		visitInput.addEventListener('change', saveDraft);
 
 		// Restore a draft saved on an earlier visit.
 		try {
@@ -282,8 +358,9 @@ if (!business) {
 			// Corrupt or unavailable storage — start with a blank form.
 		}
 
-		form.addEventListener('submit', (event) => {
+		form.addEventListener('submit', async (event) => {
 			event.preventDefault();
+			if (submitError) submitError.classList.add('hidden');
 			let ok = true;
 			if (rating < 1) {
 				if (ratingError) ratingError.classList.remove('hidden');
@@ -301,48 +378,57 @@ if (!business) {
 				policyError.classList.add('hidden');
 			}
 			if (!ok) return;
-			const draft = {
-				businessSlug: slug,
-				rating,
-				title: (titleInput.value || '').trim(),
-				text,
-				visitDate: visitInput.value || null,
-				savedAt: new Date().toISOString(),
-			};
+			if (submitBtn) submitBtn.disabled = true;
 			try {
-				localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-			} catch {
-				// Storage unavailable — still show the message honestly below.
-			}
-			form.classList.add('hidden');
-			if (savedBox) savedBox.classList.remove('hidden');
-			// Example toast usage (Phase 3 pattern): confirm the save.
-			(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
-				'Draft saved on this device.',
-				'success',
-			);
-			savedBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		});
-
-		if (clearBtn) {
-			clearBtn.addEventListener('click', () => {
+				const res = await fetch('/api/reviews', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						'x-csrf-token': csrfToken,
+					},
+					body: JSON.stringify({
+						businessSlug: slug,
+						rating,
+						title: (titleInput.value || '').trim(),
+						body: text,
+					}),
+				});
+				const out = await res.json();
+				if (res.status === 401) {
+					window.location.href = `/login?next=/write-review/${slug}`;
+					return;
+				}
+				if (!res.ok || !out.ok) {
+					throw new Error(out.error || 'Could not submit your review.');
+				}
 				try {
 					localStorage.removeItem(DRAFT_KEY);
 				} catch {
 					// Ignore storage errors.
 				}
-				if (savedBox) savedBox.classList.add('hidden');
-				form.reset();
-				rating = 0;
-				paintStars(0);
-				if (ratingLabel) ratingLabel.textContent = 'Tap a star to rate';
-				updateCount();
+				form.classList.add('hidden');
+				if (submittedBox) submittedBox.classList.remove('hidden');
 				(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
-					'Draft deleted.',
+					'Review submitted — it will appear after moderation.',
 					'success',
 				);
-				form.classList.remove('hidden');
-			});
-		}
+				submittedBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				setTimeout(() => {
+					window.location.href = `/biz/${slug}`;
+				}, 1500);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : 'Could not submit your review.';
+				if (submitError) {
+					submitError.textContent = message;
+					submitError.classList.remove('hidden');
+				}
+				(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
+					message,
+					'error',
+				);
+			} finally {
+				if (submitBtn) submitBtn.disabled = false;
+			}
+		});
 	}
 </script>

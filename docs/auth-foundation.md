@@ -303,3 +303,39 @@ or DB errors to clients.
   compiler is available.
 - Mobile/responsive, UI, and API routes are out of scope for this
   worker (no pages or routes were created).
+
+---
+
+## 10. Phase 4 (Worker E, 30 Nov 2026) — pages + API routes built on this lib
+
+- **Migration:** `db/migrations/005-reviews-auth.sql` (NOT yet applied to
+  Neon — coordinator applies via the Neon SQL Editor, after 004).
+  Adds `reviews.user_id / status / updated_at / report_count` plus
+  `review_votes`, `review_reports`, `business_claims`, and
+  `users.deletion_requested_at`. Imported google-maps reviews are
+  backfilled to `status='approved'`; new native reviews start
+  `status='pending'`.
+- **Helpers:** `src/lib/api-helpers.ts` (JSON envelope, 503-when-tables-
+  missing, CSRF double-submit, session-cookie flags, crash-proof
+  `getCurrentUserSafe` for pages), `src/lib/oauth-google.ts` (full
+  OAuth code flow; hidden when env vars are missing),
+  `src/lib/reviews.ts` (approved-native reads, id map, account reads).
+- **Pages:** `/register`, `/login`, `/logout` (GET), `/forgot-password`,
+  `/reset-password`, `/verify-email`, `/account`, `/claim/[slug]`.
+  Header shows Sign in / Sign up logged-out, name + menu logged-in.
+  Write-review requires login and POSTs to the API; biz page renders
+  approved native + google-maps reviews only, with server Helpful
+  voting, Report, Verified badge (verified email + approved) and
+  Verified owner badge (approved claim only).
+- **API:** `/api/auth/*` (register, login, logout, forgot/reset/
+  verify-email, change-password, delete-account-request, me, google,
+  google/callback), `/api/reviews` (POST + GET approved-only),
+  `/api/reviews/[id]` (PUT owner-only, DELETE soft-delete),
+  `/api/reviews/[id]/helpful`, `/api/reviews/[id]/report`,
+  `/api/claims`. All parameterised, CSRF on POST/PUT/DELETE,
+  rate-limited, audit-logged, never return hashes/tokens/traces.
+- **Gaps (honest):** no email provider yet — verification/reset links
+  are created but cannot be emailed (see the register/forgot pages and
+  the Worker E report); Google OAuth needs a Console client (exact
+  steps in `docs/google-oauth-setup.md`); moderation UI is Phase 6 —
+  the queue queries live in `docs/moderation-queue.md`.

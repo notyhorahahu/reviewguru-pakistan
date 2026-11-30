@@ -54,6 +54,11 @@ export interface Review {
 	/** "native" = written on this platform; "google-maps" = imported from
 	 *  Google Maps and rewritten, source tagged on the page. */
 	source: 'native' | 'google-maps';
+	/** Moderation status (migration 005). Undefined = approved (seed data
+	 *  and pre-migration rows have no status column — all are google-maps
+	 *  imports, which migration 005 backfills to 'approved'). Pending /
+	 *  rejected / hidden reviews must NEVER count toward aggregates. */
+	status?: 'pending' | 'approved' | 'rejected' | 'hidden';
 	/** Date the review was written, YYYY-MM-DD. */
 	createdAt: string;
 	helpfulCount: number;

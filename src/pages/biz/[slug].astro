@@ -12,6 +12,13 @@ import ReviewCard from '../../components/ReviewCard.astro';
 import StarRating from '../../components/StarRating.astro';
 import { dedupeBusinesses, getBestOf, getBusinessBySlug, getBusinessesByCategoryCity } from '../../lib/content';
 import { categoryBySlug } from '../../data/taxonomy';
+import { getCurrentUserSafe } from '../../lib/api-helpers';
+import {
+	getApprovedNativeReviews,
+	getReviewIdMap,
+	getUserVotesForReviews,
+	hasApprovedClaim,
+} from '../../lib/reviews';
 import {
 	categoryCover,
 	getReviewAggregates,
@@ -20,7 +27,7 @@ import {
 	sortByBayesian,
 } from '../../lib/site';
 import { bayesianScore } from '../../lib/ranking';
-import type { BusinessWithReviews } from '../../lib/types';
+import type { BusinessWithReviews, Review } from '../../lib/types';
 
 const { slug } = Astro.params;
 const business = slug ? await getBusinessBySlug(slug) : null;
@@ -44,10 +51,56 @@ if (business) {
 const isWinner = rank === 1;
 const hasReviews = (business?.reviewCount ?? 0) > 0;
 
-// Reviews, newest first.
+// Reviews, newest first — APPROVED native reviews + google-maps imports
+// only. Native reviews still pending moderation are NEVER rendered here
+// (they are visible only to their author on /account). Native reviews
+// from content.ts are dropped and re-loaded from the DB with their ids
+// (for voting/reporting) and verified flags, so nothing renders twice.
 const reviews = business
 	? [...business.reviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 	: [];
+
+const currentUser = await getCurrentUserSafe(Astro.cookies);
+const { ids: reviewIds } = business
+	? await getReviewIdMap(business.slug)
+	: { ids: new Map<string, number>() };
+const nativeApproved = business ? await getApprovedNativeReviews(business.slug) : [];
+const ownerVerified = business ? await hasApprovedClaim(business.slug) : false;
+const userVotes = currentUser
+	? await getUserVotesForReviews(currentUser.id, [...reviewIds.values()])
+	: new Map<number, number>();
+
+const importedReviews = reviews.filter((r) => r.source !== 'native');
+const nativeAsReviews: Review[] = nativeApproved.map((n) => ({
+	businessSlug: n.businessSlug,
+	reviewerName: n.reviewerName,
+	rating: n.rating,
+	title: n.title,
+	body: n.body,
+	subRatings: null,
+	source: 'native',
+	createdAt: n.createdAt,
+	helpfulCount: n.helpfulCount,
+}));
+const displayReviews = [...importedReviews, ...nativeAsReviews].sort((a, b) =>
+	b.createdAt.localeCompare(a.createdAt),
+);
+// Per-review wiring for ReviewCard: DB id (voting/reporting), verified
+// badge (verified email AND approved — enforced in lib/reviews.ts),
+// and the viewing user's existing vote.
+const displayItems = displayReviews.map((r) => {
+	const key = `${r.reviewerName}|${r.createdAt}`;
+	const native = nativeApproved.find(
+		(n) => n.reviewerName === r.reviewerName && n.createdAt === r.createdAt,
+	);
+	const id = native?.id ?? reviewIds.get(key) ?? null;
+	return {
+		review: r,
+		id,
+		verified: native?.verified ?? false,
+		vote: id ? (userVotes.get(id) ?? 0) : 0,
+	};
+});
 
 // "More {category} in {City}" — same category + city, excluding this
 // business, top 3 by Bayesian score.
@@ -102,7 +155,7 @@ if (business) {
 	});
 	faq.push({
 		q: `How do I write a review for ${business.name}?`,
-		a: `Open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. Your draft is saved on your device.`,
+		a: `Sign in, open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. New reviews are checked by a moderator before they appear.`,
 	});
 }
 
@@ -178,6 +231,11 @@ const coverSrc = business
 							{isWinner && (
 								<span class="rounded-full bg-cream-soft px-3 py-1 text-xs font-bold text-brand">
 									★ #1 Best {cat?.name ?? ''} in {business.cityName}
+								</span>
+							)}
+							{ownerVerified && (
+								<span class="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800" title="This business has a verified owner">
+									✓ Verified owner
 								</span>
 							)}
 						</div>
@@ -351,12 +409,16 @@ const coverSrc = business
 										))}
 									</div>
 									<div id="reviews-list" class="mt-4 space-y-4">
-										{reviews.map((r, i) => (
+										{displayItems.map((item, i) => (
 											<ReviewCard
-												review={r}
+												review={item.review}
 												businessName={business.name}
 												reviewKey={`${business.slug}:${i}`}
 												anchorId={`review-${i + 1}`}
+												reviewId={item.id}
+												verified={item.verified}
+												signedIn={!!currentUser}
+												userVote={item.vote}
 											/>
 										))}
 									</div>
@@ -468,11 +530,16 @@ const coverSrc = business
 						<section class="rounded-2xl bg-cream p-6">
 							<h2 class="text-lg font-bold text-ink">Are you the owner?</h2>
 							<p class="mt-1 text-sm leading-relaxed text-body">
-								Claim this business to keep its details up to date.
+								Claim this business to keep its details up to date. A moderator
+								reviews every claim — only an approved claim shows a Verified owner badge.
 							</p>
 							<p class="mt-4">
 								<a
-									href="/contact"
+									href={
+										currentUser
+											? `/claim/${business.slug}`
+											: `/login?next=/claim/${business.slug}`
+									}
 									class="inline-flex min-h-11 items-center justify-center rounded-full bg-cta-navy px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
 								>
 									Claim this business

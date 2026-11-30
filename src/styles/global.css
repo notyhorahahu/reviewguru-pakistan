@@ -1,5 +1,46 @@
 @import "tailwindcss";
 
+/* Poppins — self-hosted (Phase 5, SEC-12). Latin woff2 files in
+   public/fonts/, downloaded 30 Nov 2026 from Google Fonts
+   (fonts.gstatic.com, Poppins v24). No external font request any more,
+   so fonts.googleapis.com / fonts.gstatic.com are gone from the CSP.
+   Only the latin subset is shipped: the site is English-only. */
+@font-face {
+	font-family: "Poppins";
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url("/fonts/poppins-400.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Poppins";
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url("/fonts/poppins-500.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Poppins";
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url("/fonts/poppins-600.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Poppins";
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url("/fonts/poppins-700.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Poppins";
+	font-style: normal;
+	font-weight: 800;
+	font-display: swap;
+	src: url("/fonts/poppins-800.woff2") format("woff2");
+}
+
 /* ReviewGuru Pakistan — design tokens.
    THEME (Kalu's update, 30 Nov ~15:30 PKT, spec section 16): do NOT copy
    ReviewGuru's colours. Same STRUCTURE and pages as ReviewGuru, but a

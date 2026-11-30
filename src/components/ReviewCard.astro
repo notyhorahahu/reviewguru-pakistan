@@ -1,7 +1,14 @@
 ---
 // ReviewCard — one review on a business page.
-// Helpful voting works without a login: a vote is stored per device in
-// localStorage and restored on later visits.
+//
+// Helpful voting is server-persisted (POST /api/reviews/[id]/helpful)
+// for reviews that carry a DB id. Signed-in users vote; logged-out
+// users are sent to sign in (the button never silently does nothing).
+// Reviews WITHOUT a DB id (only when the DB is unreachable) keep the
+// old per-device localStorage vote as a fallback — it changes nothing
+// on the server. The "Verified" badge shows ONLY when the author
+// email is verified AND the review is approved (the biz page enforces
+// both); google-maps imports never get it.
 import type { Review } from '../lib/types';
 import StarRating from './StarRating.astro';
 
@@ -12,9 +19,21 @@ interface Props {
 	reviewKey: string;
 	/** DOM id for the "Link to this review" anchor, e.g. "review-1". */
 	anchorId: string;
+	/** DB id of the review, when known — enables voting + reporting. */
+	reviewId?: number | null;
+	/** True only when author email verified AND review approved. */
+	verified?: boolean;
+	/** Whether the viewing user is signed in. */
+	signedIn?: boolean;
+	/** The viewing user's vote on this review: 1, -1, or 0/none. */
+	userVote?: number;
 }
 
 const { review, businessName, reviewKey, anchorId } = Astro.props;
+const reviewId = Astro.props.reviewId ?? null;
+const verified = Astro.props.verified ?? false;
+const signedIn = Astro.props.signedIn ?? false;
+const userVote = Astro.props.userVote ?? 0;
 
 function relativeDate(iso: string): string {
 	const d = new Date(`${iso}T00:00:00`);
@@ -71,7 +90,16 @@ const sourceLabel =
 				{initials(review.reviewerName)}
 			</span>
 			<div>
-				<p class="font-bold text-ink">{review.reviewerName}</p>
+				<p class="flex flex-wrap items-center gap-2 font-bold text-ink">
+					<span>{review.reviewerName}</span>
+					{
+						verified && (
+							<span class="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800" title="Verified review — the author's email is verified">
+								✓ Verified
+							</span>
+						)
+					}
+				</p>
 				<p class="mt-0.5 text-sm text-meta">
 					Reviewed <span class="font-medium text-body">{businessName}</span> ·{' '}
 					<time datetime={review.createdAt} title={review.createdAt}>{rel}</time>
@@ -102,7 +130,10 @@ const sourceLabel =
 			class="helpful-btn min-h-11 rounded-full border border-line px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:border-brand disabled:bg-cream-soft disabled:font-semibold disabled:text-brand"
 			data-key={reviewKey}
 			data-base={review.helpfulCount}
-			aria-pressed="false"
+			data-review-id={reviewId ?? ''}
+			data-signed-in={signedIn ? 'true' : 'false'}
+			data-user-vote={userVote}
+			aria-pressed={userVote === 1 ? 'true' : 'false'}
 		>
 			Helpful (<span class="helpful-count">{review.helpfulCount}</span>)
 		</button>
@@ -112,49 +143,219 @@ const sourceLabel =
 			</a>
 			<span aria-hidden="true">·</span>
 			<span>{sourceLabel}</span>
+			{
+				reviewId !== null && (
+					<>
+						<span aria-hidden="true">·</span>
+						<button
+							type="button"
+							class="report-toggle font-medium hover:text-brand hover:underline"
+							data-review-id={reviewId}
+						>
+							Report
+						</button>
+					</>
+				)
+			}
 		</div>
 	</div>
+
+	{
+		reviewId !== null && (
+			<form class="report-form mt-3 hidden rounded-xl bg-cream-soft p-4" data-review-id={reviewId}>
+				<p class="text-sm font-semibold text-ink">Report this review</p>
+				<p class="mt-1 text-sm text-body">
+					A moderator will review your report. Reports are for spam, fake reviews,
+					offensive language or a review on the wrong business.
+				</p>
+				<div class="mt-3 flex flex-wrap gap-2">
+					<label class="sr-only" for={`report-reason-${reviewId}`}>Reason</label>
+					<select
+						id={`report-reason-${reviewId}`}
+						name="reason"
+						required
+						class="h-11 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-brand focus:outline-none"
+					>
+						<option value="spam">Spam</option>
+						<option value="fake">Fake review</option>
+						<option value="offensive">Offensive language</option>
+						<option value="wrong-business">Wrong business</option>
+						<option value="other">Something else</option>
+					</select>
+					<input
+						type="text"
+						name="details"
+						maxlength="1000"
+						placeholder="Details (optional)"
+						class="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 text-sm text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+					/>
+				</div>
+				<p class="report-error mt-2 hidden text-sm font-medium text-brand" role="alert"></p>
+				<p class="report-ok mt-2 hidden text-sm font-medium text-ink" role="status"></p>
+				<div class="mt-3 flex flex-wrap gap-2">
+					<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+						Send report
+					</button>
+					<button type="button" class="report-cancel inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink">
+						Cancel
+					</button>
+				</div>
+			</form>
+		)
+	}
 </article>
 
 <script>
-	// Helpful votes, per device, no login needed. One-time guard: the
-	// component can appear many times on a page.
+	// Helpful votes + reports. One-time guard: the component can appear
+	// many times on a page.
 	if (!(window as unknown as { __rgHelpfulBound?: boolean }).__rgHelpfulBound) {
 		(window as unknown as { __rgHelpfulBound: boolean }).__rgHelpfulBound = true;
 		const KEY_PREFIX = 'rg-helpful:';
+		const toast = (m, t) => (window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(m, t);
+		const csrfFromCookie = () => {
+			const m = document.cookie.match(/(?:^|; )rgp_csrf=([^;]+)/);
+			return m ? decodeURIComponent(m[1]) : '';
+		};
+
+		const paintVoted = (btn, voted) => {
+			btn.toggleAttribute('disabled', voted);
+			btn.setAttribute('aria-pressed', String(voted));
+		};
+
 		// Restore votes from earlier visits.
 		document.querySelectorAll('.helpful-btn').forEach((btn) => {
-			const key = btn.getAttribute('data-key');
+			const reviewId = btn.getAttribute('data-review-id');
 			const base = Number(btn.getAttribute('data-base') ?? '0');
+			if (reviewId) {
+				// Server-persisted vote (rendered by the biz page).
+				if (btn.getAttribute('data-user-vote') === '1') paintVoted(btn, true);
+				return;
+			}
+			// No DB id (DB unreachable): per-device fallback only.
+			const key = btn.getAttribute('data-key');
 			if (!key) return;
 			try {
 				if (localStorage.getItem(KEY_PREFIX + key) === '1') {
 					const countEl = btn.querySelector('.helpful-count');
 					if (countEl) countEl.textContent = String(base + 1);
-					btn.setAttribute('disabled', '');
-					btn.setAttribute('aria-pressed', 'true');
+					paintVoted(btn, true);
 				}
 			} catch {
 				// Storage unavailable — the button still works for this visit.
 			}
 		});
-		document.addEventListener('click', (event) => {
+
+		document.addEventListener('click', async (event) => {
 			const btn = (event.target as HTMLElement).closest('.helpful-btn');
-			if (!btn || btn.hasAttribute('disabled')) return;
+			if (!btn) return;
+			const reviewId = btn.getAttribute('data-review-id');
 			const countEl = btn.querySelector('.helpful-count');
 			if (!countEl) return;
-			const next = Number(countEl.textContent ?? '0') + 1;
-			countEl.textContent = String(next);
-			btn.setAttribute('disabled', '');
-			btn.setAttribute('aria-pressed', 'true');
-			const key = btn.getAttribute('data-key');
-			if (key) {
-				try {
-					localStorage.setItem(KEY_PREFIX + key, '1');
-				} catch {
-					// Storage unavailable — the count still updated for this visit.
+
+			// No DB id: per-device fallback (DB unreachable path only).
+			if (!reviewId) {
+				if (btn.hasAttribute('disabled')) return;
+				countEl.textContent = String(Number(countEl.textContent ?? '0') + 1);
+				paintVoted(btn, true);
+				const key = btn.getAttribute('data-key');
+				if (key) {
+					try {
+						localStorage.setItem(KEY_PREFIX + key, '1');
+					} catch {
+						// Ignore storage errors.
+					}
 				}
+				return;
 			}
+
+			// Server vote: sign-in required.
+			if (btn.getAttribute('data-signed-in') !== 'true') {
+				const next = encodeURIComponent(window.location.pathname + window.location.search);
+				window.location.href = `/login?next=${next}`;
+				return;
+			}
+			const voted = btn.hasAttribute('disabled');
+			const vote = voted ? 0 : 1;
+			btn.setAttribute('disabled', '');
+			try {
+				const res = await fetch(`/api/reviews/${reviewId}/helpful`, {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						'x-csrf-token': csrfFromCookie(),
+					},
+					body: JSON.stringify({ vote }),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) {
+					if (res.status === 401) {
+						const next = encodeURIComponent(window.location.pathname + window.location.search);
+						window.location.href = `/login?next=${next}`;
+						return;
+					}
+					throw new Error(out.error || 'Could not save your vote.');
+				}
+				countEl.textContent = String(out.helpfulCount ?? 0);
+				btn.setAttribute('data-user-vote', String(out.vote));
+				paintVoted(btn, out.vote === 1);
+			} catch (err) {
+				btn.removeAttribute('disabled');
+				toast(err instanceof Error ? err.message : 'Could not save your vote.', 'error');
+			}
+		});
+
+		// Report toggle + submit.
+		document.querySelectorAll('.report-toggle').forEach((toggle) => {
+			toggle.addEventListener('click', () => {
+				const id = toggle.getAttribute('data-review-id');
+				const form = document.querySelector(`.report-form[data-review-id="${id}"]`);
+				form?.classList.toggle('hidden');
+			});
+		});
+		document.querySelectorAll('.report-cancel').forEach((btn) => {
+			btn.addEventListener('click', () => btn.closest('.report-form')?.classList.add('hidden'));
+		});
+		document.querySelectorAll('.report-form').forEach((form) => {
+			form.addEventListener('submit', async (event) => {
+				event.preventDefault();
+				const id = form.getAttribute('data-review-id');
+				const errEl = form.querySelector('.report-error');
+				const okEl = form.querySelector('.report-ok');
+				if (errEl) errEl.classList.add('hidden');
+				if (okEl) okEl.classList.add('hidden');
+				const reason = form.querySelector('[name="reason"]').value;
+				const details = form.querySelector('[name="details"]').value.trim();
+				try {
+					const res = await fetch(`/api/reviews/${id}/report`, {
+						method: 'POST',
+						headers: {
+							'content-type': 'application/json',
+							'x-csrf-token': csrfFromCookie(),
+						},
+						body: JSON.stringify({ reason, details }),
+					});
+					const out = await res.json();
+					if (!res.ok || !out.ok) {
+						if (res.status === 401) {
+							const next = encodeURIComponent(window.location.pathname + window.location.search);
+							window.location.href = `/login?next=${next}`;
+							return;
+						}
+						throw new Error(out.error || 'Could not send your report.');
+					}
+					if (okEl) {
+						okEl.textContent = out.message || 'Thanks — a moderator will review this report.';
+						okEl.classList.remove('hidden');
+					}
+					toast('Report sent — a moderator will review it.', 'success');
+				} catch (err) {
+					if (errEl) {
+						errEl.textContent = err instanceof Error ? err.message : 'Could not send your report.';
+						errEl.classList.remove('hidden');
+					}
+					toast(err instanceof Error ? err.message : 'Could not send your report.', 'error');
+				}
+			});
 		});
 	}
 </script>

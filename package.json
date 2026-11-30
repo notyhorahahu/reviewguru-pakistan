@@ -10,12 +10,12 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node scripts/test-auth.mjs",
+    "check-sql": "node scripts/check-sql.mjs",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
     "@astrojs/vercel": "^11.0.22",
-    "@neondatabase/serverless": "^1.2.2",
     "@tailwindcss/vite": "^4.3.5",
     "@vercel/analytics": "^2.0.1",
     "astro": "^7.4.13",
@@ -24,6 +24,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@types/pg": "^8.23.1"
   }
 }

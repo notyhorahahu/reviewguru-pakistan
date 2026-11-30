@@ -30,7 +30,6 @@ const canonical = Astro.url.href;
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
-		<meta name="generator" content={Astro.generator} />
 		<title>{fullTitle}</title>
 		<meta name="description" content={description} />
 		<link rel="canonical" href={canonical} />
@@ -44,12 +43,9 @@ const canonical = Astro.url.href;
 		<meta name="twitter:title" content={fullTitle} />
 		<meta name="twitter:description" content={description} />
 		{ogImage && <meta name="twitter:image" content={ogImage} />}
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-		<link
-			href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
-			rel="stylesheet"
-		/>
+		<!-- Poppins is self-hosted (SEC-12): woff2 files in public/fonts/,
+		     @font-face rules in src/styles/global.css. No Google Fonts
+		     link, no preconnects, no third-party font origin. -->
 	</head>
 	<body class="bg-white font-sans text-ink antialiased">
 		<Header />

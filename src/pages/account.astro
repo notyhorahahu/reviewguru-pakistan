@@ -1,0 +1,487 @@
+---
+// My account. Server-rendered (prerender = false). Signed-in only —
+// logged-out visitors are redirected to /login?next=/account.
+// Shows: profile (name, email + verified badge), my reviews with their
+// moderation status (pending reviews are visible ONLY here, never
+// publicly), my votes, my claims, change password, and a delete-account
+// REQUEST (a request only — actual deletion is an admin action, and the
+// page says so honestly).
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../lib/api-helpers';
+import { getMyClaims, getMyReviews, getMyVotes } from '../lib/reviews';
+import { query } from '../lib/db';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (!user) {
+	return Astro.redirect('/login?next=/account', 302);
+}
+
+const [{ reviews, unavailable: reviewsUnavailable }, { votes, unavailable: votesUnavailable }, { claims, unavailable: claimsUnavailable }] =
+	await Promise.all([getMyReviews(user.id), getMyVotes(user.id), getMyClaims(user.id)]);
+
+let deletionRequested = false;
+try {
+	const res = await query<{ deletion_requested_at: Date | null }>(
+		'SELECT deletion_requested_at FROM users WHERE id = $1',
+		[user.id],
+	);
+	deletionRequested = res.rows[0]?.deletion_requested_at !== null;
+} catch {
+	// Users table / column not ready — treat as "not requested".
+}
+
+const statusChip: Record<string, string> = {
+	pending: 'bg-cream-soft text-brand',
+	approved: 'bg-green-100 text-green-800',
+	rejected: 'bg-red-100 text-red-800',
+	hidden: 'bg-pill text-meta',
+};
+const statusLabel: Record<string, string> = {
+	pending: 'Pending — waiting for moderation',
+	approved: 'Approved — visible publicly',
+	rejected: 'Rejected by a moderator',
+	hidden: 'Deleted',
+};
+---
+
+<BaseLayout title="My account" description="Your ReviewGuru Pakistan account: your reviews, votes, claims and settings.">
+	<div class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink">My account</h1>
+
+		<!-- Profile -->
+		<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+			<div class="flex flex-wrap items-start justify-between gap-4">
+				<div class="min-w-0">
+					<p class="text-sm font-semibold text-meta">Signed in as</p>
+					<p class="mt-1 break-words text-xl font-bold text-ink">{user.displayName}</p>
+					<p class="mt-1 break-all text-[15px] text-body">{user.email}</p>
+					<p class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+						{
+							user.emailVerifiedAt ? (
+								<span class="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800">
+									✓ Email verified
+								</span>
+							) : (
+								<span class="rounded-full bg-cream-soft px-3 py-1 text-xs font-bold text-brand">
+									Email not verified
+								</span>
+							)
+						}
+						<span class="rounded-full bg-pill px-3 py-1 text-xs font-semibold text-body">
+							{user.role}
+						</span>
+					</p>
+					{
+						!user.emailVerifiedAt && (
+							<p class="mt-3 max-w-lg text-sm leading-relaxed text-body">
+								Your email is not verified yet. No verification email was sent, because
+								no email service is connected to this site yet — once it is, you will be
+								able to request a verification link from here. Your account works
+								normally in the meantime; only the Verified badge on your reviews is
+								missing.
+							</p>
+						)
+					}
+				</div>
+				<a
+					href="/logout"
+					class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+				>
+					Log out
+				</a>
+			</div>
+		</section>
+
+		<!-- My reviews -->
+		<section class="mt-8">
+			<h2 class="text-xl font-bold text-ink">My reviews ({reviews.length})</h2>
+			{
+				reviewsUnavailable ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Your reviews will appear here once the accounts update is live on the
+						database. Nothing is lost — reviews are stored with your account.
+					</p>
+				) : reviews.length === 0 ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						You have not written a review yet.{' '}
+						<a href="/browse" class="font-semibold hover:underline">Browse listings</a>{' '}
+						and pick a business to review.
+					</p>
+				) : (
+					<ul class="mt-4 space-y-4">
+						{reviews.map((r) => (
+							<li class="rounded-2xl border border-line bg-white p-5" data-review-row={r.id}>
+								<div class="flex flex-wrap items-start justify-between gap-3">
+									<div class="min-w-0">
+										<a href={`/biz/${r.businessSlug}`} class="font-bold text-ink hover:text-brand hover:underline">
+											{r.businessSlug}
+										</a>
+										<p class="mt-1 text-sm text-meta">
+											{r.rating} star{r.rating > 1 ? 's' : ''} · {r.createdAt}
+										</p>
+									</div>
+									<span class={`rounded-full px-3 py-1 text-xs font-bold ${statusChip[r.status] ?? statusChip.pending}`}>
+										{statusLabel[r.status] ?? r.status}
+									</span>
+								</div>
+								{r.title && <p class="mt-2 font-semibold text-ink">{r.title}</p>}
+								<p class="mt-1 text-[15px] leading-relaxed text-body">{r.body}</p>
+								{r.status === 'pending' && (
+									<p class="mt-2 text-sm text-meta">
+										Pending reviews are only visible to you here — they appear publicly after a moderator approves them.
+									</p>
+								)}
+								<div class="mt-3 flex flex-wrap gap-2">
+									<button
+										type="button"
+										class="edit-toggle inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink"
+										data-review-id={r.id}
+									>
+										Edit
+									</button>
+									<button
+										type="button"
+										class="delete-review inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand"
+										data-review-id={r.id}
+									>
+										Delete
+									</button>
+								</div>
+								<form class="edit-form mt-4 hidden space-y-3 rounded-xl bg-cream-soft p-4" data-review-id={r.id}>
+									<p class="text-sm font-semibold text-ink">
+										Edit your review — saving sends it back for moderation.
+									</p>
+									<div>
+										<label class="text-sm font-semibold text-ink" for={`edit-rating-${r.id}`}>Rating (1–5)</label>
+										<input
+											id={`edit-rating-${r.id}`}
+											name="rating"
+											type="number"
+											min="1"
+											max="5"
+											step="1"
+											value={r.rating}
+											required
+											class="mt-1 h-12 w-24 rounded-xl border border-line bg-white px-3 text-[15px] text-ink focus:border-brand focus:outline-none"
+										/>
+									</div>
+									<div>
+										<label class="text-sm font-semibold text-ink" for={`edit-title-${r.id}`}>Title (optional)</label>
+										<input
+											id={`edit-title-${r.id}`}
+											name="title"
+											type="text"
+											maxlength="120"
+											value={r.title ?? ''}
+											class="mt-1 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:border-brand focus:outline-none"
+										/>
+									</div>
+									<div>
+										<label class="text-sm font-semibold text-ink" for={`edit-body-${r.id}`}>Your review</label>
+										<textarea
+											id={`edit-body-${r.id}`}
+											name="body"
+											rows="5"
+											maxlength="5000"
+											required
+											class="mt-1 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink focus:border-brand focus:outline-none"
+										>{r.body}</textarea>
+									</div>
+									<p class="edit-error hidden text-sm font-medium text-brand" role="alert"></p>
+									<div class="flex flex-wrap gap-2">
+										<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+											Save changes
+										</button>
+										<button type="button" class="edit-cancel inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink">
+											Cancel
+										</button>
+									</div>
+								</form>
+							</li>
+						))}
+					</ul>
+				)
+			}
+		</section>
+
+		<!-- My votes -->
+		<section class="mt-8">
+			<h2 class="text-xl font-bold text-ink">My votes ({votes.length})</h2>
+			{
+				votesUnavailable ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Your votes will appear here once the accounts update is live on the database.
+					</p>
+				) : votes.length === 0 ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						You have not voted on any review yet.
+					</p>
+				) : (
+					<ul class="mt-4 space-y-3">
+						{votes.map((v) => (
+							<li class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4" data-vote-row={v.reviewId}>
+								<div class="min-w-0">
+									<p class="text-[15px] text-ink">
+										<span class="font-bold">{v.vote === 1 ? 'Helpful' : 'Not helpful'}</span>
+										{' '}on a review of{' '}
+										<a href={`/biz/${v.businessSlug}`} class="font-semibold hover:underline">{v.businessName}</a>
+									</p>
+									<p class="mt-0.5 text-sm text-meta">{v.createdAt}</p>
+								</div>
+								<button
+									type="button"
+									class="remove-vote inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand"
+									data-review-id={v.reviewId}
+								>
+									Remove vote
+								</button>
+							</li>
+						))}
+					</ul>
+				)
+			}
+		</section>
+
+		<!-- My claims -->
+		<section class="mt-8">
+			<h2 class="text-xl font-bold text-ink">My business claims ({claims.length})</h2>
+			{
+				claimsUnavailable ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Your claims will appear here once the accounts update is live on the database.
+					</p>
+				) : claims.length === 0 ? (
+					<p class="mt-3 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						You have not claimed a business yet. Open any business page and use “Claim
+						this business” if you own it.
+					</p>
+				) : (
+					<ul class="mt-4 space-y-3">
+						{claims.map((c) => (
+							<li class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+								<div class="min-w-0">
+									<a href={`/biz/${c.businessSlug}`} class="font-bold text-ink hover:underline">{c.businessName}</a>
+									<p class="mt-0.5 text-sm text-meta">Claimed {c.createdAt}</p>
+								</div>
+								<span class={`rounded-full px-3 py-1 text-xs font-bold ${statusChip[c.status] ?? statusChip.pending}`}>
+									{c.status === 'pending'
+										? 'Pending — a moderator will review it'
+										: c.status === 'approved'
+											? 'Approved — you are the verified owner'
+											: 'Rejected'}
+								</span>
+							</li>
+						))}
+					</ul>
+				)
+			}
+		</section>
+
+		<!-- Change password -->
+		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
+			<h2 class="text-xl font-bold text-ink">Change password</h2>
+			<form id="change-password-form" class="mt-4 space-y-4" novalidate>
+				<div>
+					<label for="current-password" class="text-sm font-semibold text-ink">Current password</label>
+					<input id="current-password" type="password" autocomplete="current-password" required class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:border-brand focus:outline-none" />
+				</div>
+				<div>
+					<label for="new-password" class="text-sm font-semibold text-ink">New password</label>
+					<input id="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="At least 8 characters, with a letter and a number" class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:border-brand focus:outline-none" />
+				</div>
+				<p id="change-password-error" class="hidden rounded-xl border border-brand bg-cream-soft p-3 text-sm font-medium text-brand" role="alert"></p>
+				<p id="change-password-ok" class="hidden rounded-xl border border-line bg-cream-soft p-3 text-sm font-medium text-ink" role="status"></p>
+				<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+					Change password
+				</button>
+			</form>
+			<p class="mt-3 text-sm text-meta">
+				Changing your password signs you out on your other devices. Google-only accounts
+				(have no password) cannot change a password here.
+			</p>
+		</section>
+
+		<!-- Delete account request -->
+		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
+			<h2 class="text-xl font-bold text-ink">Delete my account</h2>
+			{
+				deletionRequested ? (
+					<p class="mt-3 rounded-xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body" role="status">
+						Your delete request is already recorded. An admin will review it and delete
+						your account — nothing is deleted automatically, and your reviews stay
+						visible unless an admin removes them.
+					</p>
+				) : (
+					<>
+						<p class="mt-3 text-[15px] leading-relaxed text-body">
+							This records a <strong class="text-ink">request</strong> for an admin to delete
+							your account. It does not delete anything immediately, and your reviews
+							stay visible unless an admin removes them. If you change your mind, contact
+							us before an admin acts on the request.
+						</p>
+						<form id="delete-account-form" class="mt-4">
+							<p id="delete-account-error" class="hidden rounded-xl border border-brand bg-cream-soft p-3 text-sm font-medium text-brand" role="alert"></p>
+							<p id="delete-account-ok" class="hidden rounded-xl border border-line bg-cream-soft p-3 text-sm font-medium text-ink" role="status"></p>
+							<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+								Request account deletion
+							</button>
+						</form>
+					</>
+				)
+			}
+		</section>
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken }}>
+	const toast = (m, t) => window.rgToast?.(m, t);
+	const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+
+	// Edit-review toggles + submit (PUT /api/reviews/[id]).
+	document.querySelectorAll('.edit-toggle').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const id = btn.getAttribute('data-review-id');
+			const form = document.querySelector(`.edit-form[data-review-id="${id}"]`);
+			form?.classList.toggle('hidden');
+		});
+	});
+	document.querySelectorAll('.edit-cancel').forEach((btn) => {
+		btn.addEventListener('click', () => btn.closest('.edit-form')?.classList.add('hidden'));
+	});
+	document.querySelectorAll('.edit-form').forEach((form) => {
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const id = form.getAttribute('data-review-id');
+			const errEl = form.querySelector('.edit-error');
+			if (errEl) errEl.classList.add('hidden');
+			const data = {
+				rating: Number(form.querySelector('[name="rating"]').value),
+				title: form.querySelector('[name="title"]').value.trim(),
+				body: form.querySelector('[name="body"]').value.trim(),
+			};
+			try {
+				const res = await fetch(`/api/reviews/${id}`, {
+					method: 'PUT',
+					headers,
+					body: JSON.stringify(data),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not save your changes.');
+				toast('Review updated — it will appear after moderation.', 'success');
+				window.location.reload();
+			} catch (err) {
+				if (errEl) {
+					errEl.textContent = err instanceof Error ? err.message : 'Could not save your changes.';
+					errEl.classList.remove('hidden');
+				}
+				toast(err instanceof Error ? err.message : 'Could not save your changes.', 'error');
+			}
+		});
+	});
+
+	// Delete a review (soft-delete, DELETE /api/reviews/[id]).
+	document.querySelectorAll('.delete-review').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-review-id');
+			if (!window.confirm('Delete this review? It will be hidden and sent for moderator review.')) return;
+			try {
+				const res = await fetch(`/api/reviews/${id}`, { method: 'DELETE', headers });
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not delete this review.');
+				document.querySelector(`[data-review-row="${id}"]`)?.remove();
+				toast('Review deleted.', 'success');
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not delete this review.', 'error');
+			}
+		});
+	});
+
+	// Remove a vote (POST /api/reviews/[id]/helpful { vote: 0 }).
+	document.querySelectorAll('.remove-vote').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-review-id');
+			try {
+				const res = await fetch(`/api/reviews/${id}/helpful`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ vote: 0 }),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not remove this vote.');
+				document.querySelector(`[data-vote-row="${id}"]`)?.remove();
+				toast('Vote removed.', 'success');
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not remove this vote.', 'error');
+			}
+		});
+	});
+
+	// Change password.
+	const cpForm = document.getElementById('change-password-form');
+	cpForm?.addEventListener('submit', async (event) => {
+		event.preventDefault();
+		const errEl = document.getElementById('change-password-error');
+		const okEl = document.getElementById('change-password-ok');
+		if (errEl) errEl.classList.add('hidden');
+		if (okEl) okEl.classList.add('hidden');
+		try {
+			const res = await fetch('/api/auth/change-password', {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					currentPassword: document.getElementById('current-password').value,
+					newPassword: document.getElementById('new-password').value,
+				}),
+			});
+			const out = await res.json();
+			if (!res.ok || !out.ok) throw new Error(out.error || 'Could not change your password.');
+			if (okEl) {
+				okEl.textContent = out.message || 'Your password was changed.';
+				okEl.classList.remove('hidden');
+			}
+			cpForm.reset();
+			toast('Password changed.', 'success');
+		} catch (err) {
+			if (errEl) {
+				errEl.textContent = err instanceof Error ? err.message : 'Could not change your password.';
+				errEl.classList.remove('hidden');
+			}
+			toast(err instanceof Error ? err.message : 'Could not change your password.', 'error');
+		}
+	});
+
+	// Delete-account request.
+	const delForm = document.getElementById('delete-account-form');
+	delForm?.addEventListener('submit', async (event) => {
+		event.preventDefault();
+		const errEl = document.getElementById('delete-account-error');
+		const okEl = document.getElementById('delete-account-ok');
+		if (errEl) errEl.classList.add('hidden');
+		if (okEl) okEl.classList.add('hidden');
+		if (!window.confirm('Record a request to delete your account? An admin will review it.')) return;
+		try {
+			const res = await fetch('/api/auth/delete-account-request', {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({}),
+			});
+			const out = await res.json();
+			if (!res.ok || !out.ok) throw new Error(out.error || 'Could not record your request.');
+			if (okEl) {
+				okEl.textContent = out.message || 'Your delete request was recorded.';
+				okEl.classList.remove('hidden');
+			}
+			delForm.classList.add('hidden');
+			toast('Delete request recorded.', 'success');
+		} catch (err) {
+			if (errEl) {
+				errEl.textContent = err instanceof Error ? err.message : 'Could not record your request.';
+				errEl.classList.remove('hidden');
+			}
+			toast(err instanceof Error ? err.message : 'Could not record your request.', 'error');
+		}
+	});
+</script>

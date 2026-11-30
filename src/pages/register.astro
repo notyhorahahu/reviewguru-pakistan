@@ -1,0 +1,204 @@
+---
+// Sign up. Server-rendered (prerender = false).
+// Creates the account via POST /api/auth/register. Already signed in
+// -> /account. Google button only when Google OAuth is configured
+// (env vars); otherwise email + password is the only path, and no dead
+// Google button is shown. No email is sent yet (no provider) — the
+// page says so honestly and shows the one-time verification link,
+// clearly labelled temporary, until email sending exists.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken, googleOAuthConfigured } from '../lib/api-helpers';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (user) {
+	return Astro.redirect('/account', 302);
+}
+const next = Astro.url.searchParams.get('next') ?? '';
+const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/account';
+const googleReady = googleOAuthConfigured();
+---
+
+<BaseLayout
+	title="Sign up"
+	description="Create a ReviewGuru Pakistan account to write reviews, vote on reviews and claim a business."
+>
+	<div class="mx-auto max-w-md px-4 py-10 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink">Create your account</h1>
+		<p class="mt-2 text-body">
+			Write reviews, vote on reviews and claim a business. Already have an account?{' '}
+			<a href={`/login${safeNext !== '/account' ? `?next=${encodeURIComponent(safeNext)}` : ''}`} class="font-semibold hover:underline">Sign in</a>.
+		</p>
+
+		{
+			googleReady && (
+				<div class="mt-6">
+					<a
+						href="/api/auth/google"
+						class="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-line bg-white px-5 py-3 text-[15px] font-semibold text-ink transition-colors hover:border-ink"
+					>
+						<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+							<path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.5 6.1 29.5 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z" />
+							<path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.5 6.1 29.5 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+							<path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+							<path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
+						</svg>
+						Continue with Google
+					</a>
+					<div class="mt-6 flex items-center gap-3 text-sm text-meta">
+						<span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+						<span>or with email</span>
+						<span class="h-px flex-1 bg-line" aria-hidden="true"></span>
+					</div>
+				</div>
+			)
+		}
+
+		<form id="register-form" class="mt-6 space-y-5" novalidate>
+			<div>
+				<label for="display-name" class="text-sm font-semibold text-ink">
+					Your name <span class="text-brand" aria-hidden="true">*</span>
+				</label>
+				<input
+					id="display-name"
+					name="displayName"
+					type="text"
+					autocomplete="name"
+					required
+					maxlength="80"
+					placeholder="e.g. Ayesha K."
+					class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+				/>
+				<p class="mt-1.5 text-sm text-meta">This name is shown on your reviews.</p>
+			</div>
+			<div>
+				<label for="email" class="text-sm font-semibold text-ink">
+					Email <span class="text-brand" aria-hidden="true">*</span>
+				</label>
+				<input
+					id="email"
+					name="email"
+					type="email"
+					autocomplete="email"
+					required
+					maxlength="254"
+					placeholder="you@example.com"
+					class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+				/>
+			</div>
+			<div>
+				<label for="password" class="text-sm font-semibold text-ink">
+					Password <span class="text-brand" aria-hidden="true">*</span>
+				</label>
+				<input
+					id="password"
+					name="password"
+					type="password"
+					autocomplete="new-password"
+					required
+					minlength="8"
+					maxlength="128"
+					placeholder="At least 8 characters, with a letter and a number"
+					class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+				/>
+			</div>
+			<p id="form-error" class="hidden rounded-xl border border-brand bg-cream-soft p-3 text-sm font-medium text-brand" role="alert"></p>
+			<button
+				type="submit"
+				class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60"
+			>
+				Create account
+			</button>
+		</form>
+
+		<!-- Success box (hidden until the API answers) -->
+		<div id="success-box" class="mt-6 hidden rounded-2xl border border-line bg-cream-soft p-6" role="status">
+			<p class="text-lg font-bold text-ink">Account created — welcome!</p>
+			<p class="mt-1 leading-relaxed text-body">
+				You are now signed in. Your email is not verified yet — no verification email
+				was sent, because no email service is connected yet.
+			</p>
+			<div id="verify-link-box" class="mt-4 hidden rounded-xl border border-line bg-white p-4">
+				<p class="text-sm font-semibold text-ink">Temporary — verify your email now:</p>
+				<p class="mt-1 text-sm leading-relaxed text-body">
+					Until email sending is set up, your one-time verification link is shown here
+					only. Open it once to verify your email. (Once email sending exists, this
+					link will arrive by email instead and will never be shown on screen.)
+				</p>
+				<p class="mt-3">
+					<a id="verify-link" href="#" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+						Verify my email
+					</a>
+				</p>
+			</div>
+			<p class="mt-4">
+				<a
+					href={safeNext}
+					class="inline-flex min-h-11 items-center justify-center rounded-full bg-cta-navy px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+				>
+					Go to my account →
+				</a>
+			</p>
+		</div>
+
+		<p class="mt-6 text-sm leading-relaxed text-meta">
+			By creating an account you agree to the{' '}
+			<a href="/terms" class="font-medium hover:underline">Terms</a> and the{' '}
+			<a href="/content-policy" class="font-medium hover:underline">Content Policy</a>.
+			See the <a href="/privacy" class="font-medium hover:underline">Privacy Policy</a> for
+			how your data is handled.
+		</p>
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken, safeNext }}>
+	const form = document.getElementById('register-form');
+	const errorEl = document.getElementById('form-error');
+	const successBox = document.getElementById('success-box');
+	const verifyBox = document.getElementById('verify-link-box');
+	const verifyLink = document.getElementById('verify-link');
+	const submitBtn = form?.querySelector('button[type="submit"]');
+	if (form) {
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			if (errorEl) errorEl.classList.add('hidden');
+			if (submitBtn) submitBtn.disabled = true;
+			const data = {
+				displayName: document.getElementById('display-name').value.trim(),
+				email: document.getElementById('email').value.trim(),
+				password: document.getElementById('password').value,
+			};
+			try {
+				const res = await fetch('/api/auth/register', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						'x-csrf-token': csrfToken,
+					},
+					body: JSON.stringify(data),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) {
+					throw new Error(out.error || 'Could not create your account.');
+				}
+				form.classList.add('hidden');
+				if (successBox) successBox.classList.remove('hidden');
+				if (out.verificationLink && verifyBox && verifyLink) {
+					verifyBox.classList.remove('hidden');
+					verifyLink.setAttribute('href', out.verificationLink);
+				}
+				window.rgToast?.('Account created.', 'success');
+			} catch (err) {
+				if (errorEl) {
+					errorEl.textContent = err instanceof Error ? err.message : 'Could not create your account.';
+					errorEl.classList.remove('hidden');
+				}
+				window.rgToast?.(err instanceof Error ? err.message : 'Could not create your account.', 'error');
+			} finally {
+				if (submitBtn) submitBtn.disabled = false;
+			}
+		});
+	}
+</script>
