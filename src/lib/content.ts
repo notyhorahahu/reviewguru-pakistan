@@ -44,6 +44,7 @@ import type pg from 'pg';
 import { query } from './db';
 import { logWarn } from './logger';
 import { bayesianScore, rankBusinesses } from './ranking';
+import { getHiddenBusinessSlugs } from './moderation';
 import type {
 	Business,
 	BusinessWithReviews,
@@ -549,8 +550,11 @@ export async function getBusinessBySlug(
 	slug: string,
 ): Promise<BusinessWithReviews | null> {
 	// Targeted path: one row by PK + its reviews + the global mean.
-	// No full-table load (SEC-04).
+	// No full-table load (SEC-04). A hidden (moderated) business
+	// returns null so the biz page 404s (defence in depth — the page
+	// also checks isBusinessHidden directly).
 	try {
+		if (await getHiddenBusinessSlugs().then((s) => s.has(slug))) return null;
 		const bizRes = await query<BusinessRow>(
 			'SELECT * FROM businesses WHERE slug = $1',
 			[slug],
@@ -712,6 +716,11 @@ export async function searchBusinesses(queryText: string): Promise<Business[]> {
 /**
  * Bayesian-ranked best-of list for one category in one city.
  * Min 3 reviews enforced (see ranking.ts). Returns at most `limit`.
+ * Hidden (moderated) businesses are excluded BEFORE ranking, so the
+ * top-N is computed from visible businesses only. Callers that loop
+ * over many combos (getBestListSummaries) pass a shared `hiddenSlugs`
+ * set to avoid one extra query per combo; direct callers omit it and
+ * the set is fetched once here.
  *
  * Targeted path (SEC-04): the JOIN returns ONLY businesses with >=3
  * reviews in this combo — today that is 9 businesses site-wide, so
@@ -722,6 +731,7 @@ export async function getBestOf(
 	categorySlug: string,
 	citySlug: string,
 	limit: number = 15,
+	hiddenSlugs?: Set<string>,
 ): Promise<BusinessWithReviews[]> {
 	try {
 		// Approved-only count: a business qualifies only on ≥3 APPROVED
@@ -735,9 +745,15 @@ export async function getBestOf(
 			dbDegraded = false;
 			return [];
 		}
+		const hidden = hiddenSlugs ?? (await getHiddenBusinessSlugs());
+		const visible = res.rows.filter((row) => !hidden.has(row.slug));
+		if (visible.length === 0) {
+			dbDegraded = false;
+			return [];
+		}
 		const globalMean = await dbGlobalMean();
 		const withReviews = await Promise.all(
-			res.rows.map(async (row) => {
+			visible.map(async (row) => {
 				const business = rowToBusiness(row);
 				const reviews = await getReviewsByBusiness(business.slug, 100, 0);
 				return attachReviews(business, reviews, globalMean);
@@ -769,12 +785,18 @@ export async function getBestOf(
 /** Most recently added businesses, newest first. */
 export async function getNewlyAdded(
 	limit: number = 10,
+	hiddenSlugs?: Set<string>,
 ): Promise<BusinessWithReviews[]> {
 	try {
-		const businesses = await getNewlyAddedPaged(limit, 0);
+		// Fetch a few extra rows so a hidden business does not shrink
+		// the list below `limit` (hidden set is tiny, so +10 is plenty).
+		const hidden = hiddenSlugs ?? (await getHiddenBusinessSlugs());
+		const businesses = (await getNewlyAddedPaged(limit + 10, 0)).filter(
+			(b) => !hidden.has(b.slug),
+		);
 		const globalMean = await dbGlobalMean();
 		const withReviews = await Promise.all(
-			businesses.map(async (b) => {
+			businesses.slice(0, limit).map(async (b) => {
 				const reviews = await getReviewsByBusiness(b.slug, 100, 0);
 				return attachReviews(b, reviews, globalMean);
 			}),
@@ -809,6 +831,7 @@ export async function getNewlyAdded(
 export async function getTopRated(
 	citySlug: string,
 	limit: number = 10,
+	hiddenSlugs?: Set<string>,
 ): Promise<BusinessWithReviews[]> {
 	try {
 		// Approved-only count (see getBestOf / queryReviews).
@@ -821,9 +844,15 @@ export async function getTopRated(
 			dbDegraded = false;
 			return [];
 		}
+		const hidden = hiddenSlugs ?? (await getHiddenBusinessSlugs());
+		const visible = res.rows.filter((row) => !hidden.has(row.slug));
+		if (visible.length === 0) {
+			dbDegraded = false;
+			return [];
+		}
 		const globalMean = await dbGlobalMean();
 		const withReviews = await Promise.all(
-			res.rows.map(async (row) => {
+			visible.map(async (row) => {
 				const business = rowToBusiness(row);
 				const reviews = await getReviewsByBusiness(business.slug, 100, 0);
 				return attachReviews(business, reviews, globalMean);

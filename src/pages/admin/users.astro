@@ -1,0 +1,238 @@
+---
+// Admin — users. Moderator+ only, server-side. Paginated 50/page,
+// search by email or display name. Role changes and deactivate /
+// reactivate POST to /api/admin/users/[id]/* and are audit-logged.
+// A moderator can never promote anyone to admin, and nobody can change
+// their own role — the API enforces both; the UI hides the admin
+// option from moderators as well.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
+import { isAdminNotReadyError } from '../../lib/moderation';
+import { query } from '../../lib/db';
+import { validatePagination } from '../../lib/validation';
+import { pageFromUrl, pageLink, paginate } from '../../lib/site';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (!user) {
+	return Astro.redirect('/admin/login?next=/admin/users', 302);
+}
+const forbidden = user.role !== 'moderator' && user.role !== 'admin';
+if (forbidden) {
+	Astro.response.status = 403;
+}
+
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const pagination = validatePagination(Astro.url.searchParams.get('page'), 50, 50);
+const pageNum = pagination.page;
+const perPage = 50;
+const offset = (pageNum - 1) * perPage;
+
+interface AdminUserRow {
+	id: string;
+	email: string;
+	display_name: string;
+	role: string;
+	email_verified_at: Date | null;
+	is_active: boolean;
+	created_at: Date;
+}
+
+let rows: AdminUserRow[] = [];
+let total = 0;
+let notReady = false;
+if (!forbidden) {
+	try {
+		const like = '%' + search.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_') + '%';
+		const where = search ? 'WHERE email ILIKE $1 OR display_name ILIKE $1' : '';
+		const params: unknown[] = search ? [like] : [];
+		const countRes = await query<{ n: string }>(
+			'SELECT COUNT(*) AS n FROM users ' + where,
+			params,
+		);
+		total = Number(countRes.rows[0]?.n ?? 0);
+		const listParams: unknown[] = [...params, perPage, offset];
+		const listSql =
+			'SELECT id, email, display_name, role, email_verified_at, is_active, created_at FROM users ' +
+			where +
+			' ORDER BY created_at DESC LIMIT $' +
+			String(params.length + 1) +
+			' OFFSET $' +
+			String(params.length + 2);
+		const listRes = await query<AdminUserRow>(listSql, listParams);
+		rows = listRes.rows;
+	} catch (err) {
+		if (isAdminNotReadyError(err)) notReady = true;
+		else throw err;
+	}
+}
+
+const page = paginate(rows, pageNum, perPage);
+page.total = total;
+page.totalPages = Math.max(1, Math.ceil(total / perPage));
+const isAdmin = user.role === 'admin';
+const roleOptions = ['customer', 'business_owner', 'moderator'];
+if (isAdmin) roleOptions.push('admin');
+---
+
+<BaseLayout title="Admin — users" description="ReviewGuru Pakistan admin: list users, change roles, deactivate or reactivate accounts.">
+	{user && !forbidden && <AdminNav current="users" userName={user.displayName} userRole={user.role} />}
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		{
+			forbidden ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Not allowed</h1>
+					<p class="mt-3 max-w-xl text-[15px] leading-relaxed text-body">
+						You are signed in as {user.displayName} ({user.role}), and this account
+						does not have admin access.
+					</p>
+				</div>
+			) : notReady ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Users</h1>
+					<p class="mt-3 max-w-xl rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Admin is being set up — the users table has not been applied yet, so no
+						users can be listed. Apply migrations 004, 005 and 006 in the Neon SQL
+						Editor first.
+					</p>
+				</div>
+			) : (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Users ({total})</h1>
+					<form action="/admin/users" method="get" role="search" class="mt-6 flex max-w-xl flex-col gap-2 sm:flex-row">
+						<label for="q" class="sr-only">Search users</label>
+						<input
+							id="q"
+							name="q"
+							type="search"
+							value={search}
+							placeholder="Search by email or name"
+							maxlength="100"
+							class="h-12 flex-1 rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+						<button type="submit" class="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-5 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark">
+							Search
+						</button>
+					</form>
+
+					{rows.length === 0 ? (
+						<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+							No users found{search ? ` for “${search}”` : ''}.
+						</p>
+					) : (
+						<ul class="mt-6 space-y-4">
+							{rows.map((row) => (
+								<li class="rounded-2xl border border-line bg-white p-5">
+									<div class="flex flex-wrap items-start justify-between gap-3">
+										<div class="min-w-0">
+											<p class="break-words font-bold text-ink">{row.display_name}</p>
+											<p class="mt-0.5 break-all text-sm text-body">{row.email}</p>
+											<p class="mt-1 text-sm text-meta">
+												{row.role}
+												{' · '}
+												{row.email_verified_at ? 'Email verified' : 'Email not verified'}
+												{' · '}
+												{row.is_active ? 'Active' : 'Deactivated'}
+												{' · Joined '}
+												{new Date(row.created_at).toLocaleDateString()}
+											</p>
+										</div>
+										{row.id !== user.id && (
+											<div class="flex flex-wrap items-center gap-2">
+												<label class="sr-only" for={`role-${row.id}`}>Role for {row.email}</label>
+												<select
+													id={`role-${row.id}`}
+													class="role-select h-11 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink focus:border-brand focus:outline-none"
+													data-user-id={row.id}
+													data-current-role={row.role}
+												>
+													{roleOptions.map((r) => (
+														<option value={r} selected={r === row.role}>{r}</option>
+													))}
+												</select>
+												<button
+													type="button"
+													class="change-role inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink"
+													data-user-id={row.id}
+												>
+													Change role
+												</button>
+												<button
+													type="button"
+													class="toggle-active inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand"
+													data-user-id={row.id}
+													data-active={String(row.is_active)}
+												>
+													{row.is_active ? 'Deactivate' : 'Reactivate'}
+												</button>
+											</div>
+										)}
+										{row.id === user.id && (
+											<p class="text-sm text-meta">This is you — your own role and status cannot be changed here.</p>
+										)}
+									</div>
+									<p class="row-error hidden text-sm font-medium text-brand" role="alert"></p>
+								</li>
+							))}
+						</ul>
+					)}
+					{page.totalPages > 1 && (
+						<div class="mt-6">
+							<Pagination page={page} url={Astro.url} link={pageLink} />
+						</div>
+					)}
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken }}>
+	const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+	const toast = (m, t) => window.rgToast?.(m, t);
+
+	async function post(url, body) {
+		const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+		const out = await res.json();
+		if (!res.ok || !out.ok) throw new Error(out.error || 'Request failed.');
+		return out;
+	}
+
+	document.querySelectorAll('.change-role').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-user-id');
+			const select = document.querySelector(`.role-select[data-user-id="${id}"]`);
+			const role = select?.value;
+			const current = select?.getAttribute('data-current-role');
+			if (!role || role === current) return;
+			if (!window.confirm(`Change this user's role from ${current} to ${role}?`)) return;
+			try {
+				await post(`/api/admin/users/${id}/role`, { role, confirm: true });
+				toast('Role changed.', 'success');
+				window.location.reload();
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not change the role.', 'error');
+			}
+		});
+	});
+
+	document.querySelectorAll('.toggle-active').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-user-id');
+			const active = btn.getAttribute('data-active') === 'true';
+			const next = !active;
+			if (!window.confirm(next ? 'Reactivate this account?' : 'Deactivate this account? They will not be able to sign in.')) return;
+			try {
+				await post(`/api/admin/users/${id}/active`, { active: next, confirm: true });
+				toast(next ? 'Account reactivated.' : 'Account deactivated.', 'success');
+				window.location.reload();
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not change the account status.', 'error');
+			}
+		});
+	});
+</script>

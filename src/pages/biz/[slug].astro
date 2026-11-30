@@ -19,18 +19,19 @@ import {
 	getUserVotesForReviews,
 	hasApprovedClaim,
 } from '../../lib/reviews';
-import {
-	categoryCover,
-	getReviewAggregates,
-	jsonLd,
-	mapsUrl,
-	sortByBayesian,
-} from '../../lib/site';
+import { categoryCover, getReviewAggregates, jsonLd, mapsUrl, sortByBayesian } from '../../lib/site';
+import { isBusinessHidden } from '../../lib/moderation';
 import { bayesianScore } from '../../lib/ranking';
 import type { BusinessWithReviews, Review } from '../../lib/types';
 
 const { slug } = Astro.params;
-const business = slug ? await getBusinessBySlug(slug) : null;
+let business = slug ? await getBusinessBySlug(slug) : null;
+// Hidden by moderation (business_status): the listing does not exist
+// publicly — same 404 as an unknown slug. isBusinessHidden returns
+// false when the table is missing, so this never hides by accident.
+if (business && slug && (await isBusinessHidden(slug))) {
+	business = null;
+}
 
 if (!business) {
 	Astro.response.status = 404;
@@ -175,7 +176,7 @@ const coverSrc = business
 	: null;
 ---
 
-<BaseLayout title={title} description={description}>
+<BaseLayout title={title} description={description} ogImage={coverSrc ?? undefined}>
 	{
 		!business ? (
 			<div class="mx-auto max-w-[1220px] px-4 py-16 sm:px-6">
@@ -217,6 +218,7 @@ const coverSrc = business
 						alt={`${business.name} in ${business.cityName}`}
 						class="mt-6 aspect-[16/6] w-full rounded-2xl bg-pill object-cover sm:aspect-[16/4]" decoding="async"
 						loading="eager"
+						fetchpriority="high"
 					/>
 				)}
 

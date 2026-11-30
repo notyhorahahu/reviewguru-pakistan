@@ -17,9 +17,12 @@ import {
 	json,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:delete-request:${ipHash ?? 'unknown'}`);
@@ -43,12 +46,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'account.delete_requested',
+			apiLogFields('POST /api/auth/delete-account-request', requestId, {
+				status: 200,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			message:
 				'Your delete request was recorded. An admin will review it and delete your account — your reviews stay visible unless an admin removes them, and nothing is deleted automatically.',
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/delete-account-request', requestId);
 	}
 };

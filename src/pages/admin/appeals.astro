@@ -1,0 +1,236 @@
+---
+// Admin — appeals. Moderator+ only, server-side. Lists appeals on
+// rejected / hidden reviews: the review, the reason it was rejected
+// or hidden (read back from the audit log, where the admin API records
+// it), and the author's appeal reason. Uphold keeps the review
+// rejected/hidden; overturn makes it approved (public) again. Both
+// decisions are audit-logged. Authors appeal from their account page.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
+import { getReviewModerationReason, isAdminNotReadyError } from '../../lib/moderation';
+import { query } from '../../lib/db';
+import { validatePagination } from '../../lib/validation';
+import { pageFromUrl, pageLink, paginate } from '../../lib/site';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (!user) {
+	return Astro.redirect('/admin/login?next=/admin/appeals', 302);
+}
+const forbidden = user.role !== 'moderator' && user.role !== 'admin';
+if (forbidden) {
+	Astro.response.status = 403;
+}
+
+const statusFilter = (Astro.url.searchParams.get('status') ?? 'open').trim();
+const allowedStatuses = ['open', 'upheld', 'overturned', 'all'];
+const status = allowedStatuses.includes(statusFilter) ? statusFilter : 'open';
+const pagination = validatePagination(Astro.url.searchParams.get('page'), 20, 50);
+const pageNum = pagination.page;
+const perPage = 20;
+const offset = (pageNum - 1) * perPage;
+
+interface AppealRow {
+	id: string;
+	review_id: number;
+	business_slug: string;
+	business_name: string;
+	reviewer_name: string;
+	author_email: string | null;
+	rating: number;
+	title: string | null;
+	body: string;
+	review_status: string;
+	reason: string;
+	created_at: Date;
+	status: string;
+	decided_at: Date | null;
+}
+
+let rows: AppealRow[] = [];
+let total = 0;
+let notReady = false;
+if (!forbidden) {
+	try {
+		const params: unknown[] = [];
+		const where = status === 'all' ? '' : 'WHERE a.status = $1';
+		if (status !== 'all') params.push(status);
+		const countRes = await query<{ n: string }>(
+			'SELECT COUNT(*) AS n FROM review_appeals a ' + where,
+			params,
+		);
+		total = Number(countRes.rows[0]?.n ?? 0);
+		const listParams: unknown[] = [...params, perPage, offset];
+		const listSql =
+			'SELECT a.id, a.review_id, r.business_slug, b.name AS business_name, ' +
+			'r.reviewer_name, u.email AS author_email, r.rating, r.title, r.body, ' +
+			'r.status AS review_status, a.reason, a.created_at, a.status, a.decided_at ' +
+			'FROM review_appeals a JOIN reviews r ON r.id = a.review_id ' +
+			'JOIN businesses b ON b.slug = r.business_slug ' +
+			'LEFT JOIN users u ON u.id = a.appellant_user_id ' + where +
+			' ORDER BY a.created_at DESC LIMIT $' + String(params.length + 1) +
+			' OFFSET $' + String(params.length + 2);
+		const listRes = await query<AppealRow>(listSql, listParams);
+		rows = listRes.rows;
+	} catch (err) {
+		if (isAdminNotReadyError(err)) notReady = true;
+		else throw err;
+	}
+}
+
+// The reason each review was rejected/hidden (from the audit log).
+const moderationReasons = new Map<number, string | null>();
+if (rows.length > 0) {
+	for (const row of rows) {
+		moderationReasons.set(row.review_id, await getReviewModerationReason(row.review_id));
+	}
+}
+
+const page = paginate(rows, pageNum, perPage);
+page.total = total;
+page.totalPages = Math.max(1, Math.ceil(total / perPage));
+---
+
+<BaseLayout title="Admin — appeals" description="ReviewGuru Pakistan admin: review appeals — uphold or overturn a moderation decision.">
+	{user && !forbidden && <AdminNav current="appeals" userName={user.displayName} userRole={user.role} />}
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		{
+			forbidden ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Not allowed</h1>
+					<p class="mt-3 max-w-xl text-[15px] leading-relaxed text-body">
+						You are signed in as {user.displayName} ({user.role}), and this account
+						does not have admin access.
+					</p>
+				</div>
+			) : notReady ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Appeals</h1>
+					<p class="mt-3 max-w-xl rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Admin is being set up — the appeals table has not been applied yet, so
+						there is nothing to show. Apply migrations 004, 005 and 006 in the
+						Neon SQL Editor first.
+					</p>
+				</div>
+			) : (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Appeals ({total})</h1>
+					<div class="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+						{allowedStatuses.map((s) => (
+							<a
+								href={`/admin/appeals?status=${s}`}
+								aria-current={status === s ? 'true' : undefined}
+								class={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+									status === s
+										? 'bg-brand text-white'
+										: 'border border-line bg-white text-ink hover:border-ink'
+								}`}
+							>
+								{s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}
+							</a>
+						))}
+					</div>
+
+					{rows.length === 0 ? (
+						<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+							No {status === 'all' ? '' : status + ' '}appeals to show.
+						</p>
+					) : (
+						<ul class="mt-6 space-y-4">
+							{rows.map((row) => (
+								<li class="rounded-2xl border border-line bg-white p-5">
+									<div class="min-w-0">
+										<p class="text-sm text-meta">
+											Appeal on a review of{' '}
+											<a href={`/biz/${row.business_slug}`} class="font-semibold hover:underline">{row.business_name}</a>
+											{' · '}
+											{new Date(row.created_at).toLocaleDateString()}
+											{' · '}
+											<span class="rounded-full bg-pill px-2 py-0.5 text-xs font-bold text-body">{row.status}</span>
+										</p>
+										<p class="mt-2 font-bold text-ink">
+											{row.reviewer_name}
+											{row.author_email && <span class="ml-1 break-all text-sm font-normal text-body">({row.author_email})</span>}
+											{' · '}
+											{row.rating} star{row.rating > 1 ? 's' : ''} · review is {row.review_status}
+										</p>
+										{row.title && <p class="mt-1 font-semibold text-ink">{row.title}</p>}
+										<p class="mt-1 text-[15px] leading-relaxed text-body">{row.body}</p>
+										<p class="mt-3 rounded-xl bg-cream-soft p-3 text-sm leading-relaxed text-body">
+											<span class="font-semibold text-ink">Why it was {row.review_status}: </span>
+											{moderationReasons.get(row.review_id) ?? 'No reason was recorded.'}
+										</p>
+										<p class="mt-2 rounded-xl border border-line p-3 text-sm leading-relaxed text-body">
+											<span class="font-semibold text-ink">Author's appeal: </span>
+											{row.reason}
+										</p>
+									</div>
+									{row.status === 'open' && (
+										<div class="mt-4 flex flex-wrap gap-2">
+											<button
+												type="button"
+												class="decide inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink"
+												data-appeal-id={row.id}
+												data-decision="uphold"
+											>
+												Uphold (keep {row.review_status})
+											</button>
+											<button
+												type="button"
+												class="decide inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+												data-appeal-id={row.id}
+												data-decision="overturn"
+											>
+												Overturn (approve the review)
+											</button>
+										</div>
+									)}
+								</li>
+							))}
+						</ul>
+					)}
+					{page.totalPages > 1 && (
+						<div class="mt-6">
+							<Pagination page={page} url={Astro.url} link={pageLink} />
+						</div>
+					)}
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken }}>
+	const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+	const toast = (m, t) => window.rgToast?.(m, t);
+	document.querySelectorAll('.decide').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-appeal-id');
+			const decision = btn.getAttribute('data-decision');
+			let reason = '';
+			if (!window.confirm(decision === 'overturn'
+				? 'Overturn this appeal? The review will be approved and shown publicly again.'
+				: 'Uphold the moderation decision? The review stays rejected / hidden.')) return;
+			if (decision === 'uphold') {
+				reason = window.prompt('Why is the decision upheld? (optional, recorded in the audit log)', '') ?? '';
+			}
+			try {
+				const res = await fetch(`/api/admin/appeals/${id}/decide`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ decision, reason, confirm: true }),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not decide this appeal.');
+				toast(`Appeal ${decision === 'overturn' ? 'overturned — review approved.' : 'upheld.'}`, 'success');
+				window.location.reload();
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not decide this appeal.', 'error');
+			}
+		});
+	});
+</script>

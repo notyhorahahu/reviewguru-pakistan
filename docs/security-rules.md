@@ -78,6 +78,40 @@ fix is to revert, not to argue the rule.
   reviews, timestamp }`. No auth, no sensitive data, `no-store`.
   The daily-check script should assert `db: "ok"`.
 
+## SEC-09 — Log retention + what the API routes log (Phase 7)
+
+- **Stdout JSON lines are the production log; Vercel captures them.**
+  Retention is Vercel's default for the plan — nobody controls it
+  from the repo. The DURABLE record is the `audit_logs` table
+  (DB-backed, 12-month retention — see `docs/privacy-policy.md`),
+  not stdout. Never treat a Vercel log line as the only copy of an
+  event that matters: security-relevant events are BOTH a structured
+  log line AND an `audit_logs` row (via `safeAudit`).
+- **Every API route logs a structured line for:** auth events
+  (register, login success/failure, logout, Google sign-in
+  start/success/failure, email verification, password change/reset
+  request/completion, account-delete request), review changes
+  (create/update/delete/vote/report), claim submissions, and API
+  errors (4xx as `warn`, 5xx as `error`, always with route +
+  status — see `handleApiError` in `src/lib/api-helpers.ts`, which
+  logs centrally so no thrown error is silent). Each line carries
+  the middleware `requestId` (via `getRequestId(locals)`) so one id
+  greps the whole request. Ownership violations (edit/delete/vote
+  on someone else's review) log a `warn` line.
+- **NEVER log:** passwords, session/token values, raw emails on
+  failed logins (log the SHA-256 `emailHash` — `hashToken(email)` —
+  never the raw email), raw IPs (only `hashIp`), `DATABASE_URL`, or
+  any credential. The old `console.error('[api/...] ...')` lines in
+  API routes are replaced by structured `logWarn`/`logError` lines;
+  do not reintroduce bare `console.error` in `src/pages/api/`.
+- **Audit-log privacy fix (Phase 7):** `login.failed` /
+  `login.locked_out` audit rows used to store the raw email in
+  `details`; they now store `emailHash` only.
+- **What is still NOT logged:** successful reads (GET /api/reviews,
+  GET /api/auth/me) — the middleware request line already records
+  method/path/status/duration for every request, so reads are
+  covered there without doubling the volume.
+
 ## SEC-04 — Query optimisation + caching + timeouts
 
 - Targeted queries in `src/lib/content.ts` (all parameterised):

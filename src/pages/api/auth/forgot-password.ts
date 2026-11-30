@@ -11,6 +11,7 @@ import type { APIRoute } from 'astro';
 import {
 	createPasswordResetToken,
 	getUserByEmail,
+	hashToken,
 } from '../../../lib/auth';
 import {
 	checkCsrf,
@@ -22,6 +23,8 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import { validateEmail } from '../../../lib/validation';
 
@@ -29,7 +32,8 @@ const SAME_MESSAGE =
 	'If an account exists for that email, a password-reset link was created. ' +
 	'No email service is connected yet, so no email was sent — the link cannot reach your inbox until email sending is set up.';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:forgot:${ipHash ?? 'unknown'}`);
@@ -48,7 +52,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			try {
 				await createPasswordResetToken(user.id);
 			} catch (err) {
-				console.error('[api/auth/forgot-password] token creation failed', err);
+				logWarn(
+					'auth.password_reset_token_failed',
+					apiLogFields('POST /api/auth/forgot-password', requestId, {
+						userId: user.id,
+					}),
+					err,
+				);
 			}
 			await safeAudit({
 				actorUserId: user.id,
@@ -58,9 +68,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 				ipHash,
 			});
 		}
-		// Same answer whether or not the account exists.
+		// Same answer whether or not the account exists (no enumeration).
+		// The log line carries only the email hash, never the raw email.
+		logInfo(
+			'auth.password_reset_requested',
+			apiLogFields('POST /api/auth/forgot-password', requestId, {
+				status: 200,
+				emailHash: hashToken(email),
+				userId: user?.id ?? null,
+				ipHash,
+			}),
+		);
 		return json({ ok: true, emailSent: false, message: SAME_MESSAGE });
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/forgot-password', requestId);
 	}
 };

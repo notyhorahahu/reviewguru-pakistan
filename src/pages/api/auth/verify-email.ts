@@ -16,9 +16,12 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:verify:${ipHash ?? 'unknown'}`);
@@ -34,6 +37,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
 		const user = await verifyEmailToken(String(body.token));
 		if (!user) {
+			logWarn(
+				'auth.email_verify_failed',
+				apiLogFields('POST /api/auth/verify-email', requestId, {
+					status: 400,
+					reason: 'invalid_token',
+					ipHash,
+				}),
+			);
 			return errorJson('This verification link is invalid or has expired.', 400);
 		}
 		await safeAudit({
@@ -43,6 +54,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'auth.email_verified',
+			apiLogFields('POST /api/auth/verify-email', requestId, {
+				status: 200,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			user: {
@@ -54,6 +73,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			},
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/verify-email', requestId);
 	}
 };

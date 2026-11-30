@@ -19,10 +19,13 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../lib/api-helpers';
+import { logInfo, logWarn } from '../../lib/logger';
 import { apiLimiter } from '../../lib/rate-limit';
 import { validateSlug } from '../../lib/validation';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:claims:${ipHash ?? 'unknown'}`);
@@ -85,6 +88,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 				details: { businessSlug },
 				ipHash,
 			});
+			logInfo(
+				'claim.created',
+				apiLogFields('POST /api/claims', requestId, {
+					status: 201,
+					claimId: inserted.rows[0].id,
+					businessSlug,
+					userId: user.id,
+					ipHash,
+				}),
+			);
 			return json(
 				{
 					ok: true,
@@ -110,6 +123,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			throw err;
 		}
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/claims', requestId);
 	}
 };

@@ -18,11 +18,14 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../../lib/logger';
 import { apiLimiter } from '../../../../lib/rate-limit';
 
 const REASONS = ['spam', 'fake', 'offensive', 'wrong-business', 'other'] as const;
 
-export const POST: APIRoute = async ({ request, cookies, params }) => {
+export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:report:${ipHash ?? 'unknown'}`);
@@ -83,6 +86,17 @@ export const POST: APIRoute = async ({ request, cookies, params }) => {
 			details: { reason, reportId: inserted.rows[0].id },
 			ipHash,
 		});
+		logInfo(
+			'review.reported',
+			apiLogFields('POST /api/reviews/[id]/report', requestId, {
+				status: 201,
+				reviewId,
+				reason,
+				reportId: inserted.rows[0].id,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json(
 			{
 				ok: true,
@@ -92,6 +106,6 @@ export const POST: APIRoute = async ({ request, cookies, params }) => {
 			201,
 		);
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/reviews/[id]/report', requestId);
 	}
 };

@@ -12,11 +12,22 @@ import {
 	getGoogleAuthUrl,
 	isGoogleOAuthConfigured,
 } from '../../../lib/oauth-google';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 
-export const GET: APIRoute = async ({ cookies, redirect }) => {
+export const GET: APIRoute = async ({ cookies, redirect, locals }) => {
+	const requestId = getRequestId(locals);
 	if (!isGoogleOAuthConfigured()) {
+		logWarn(
+			'auth.google_unavailable',
+			apiLogFields('GET /api/auth/google', requestId, { status: 302 }),
+		);
 		return redirect('/login?error=google-unavailable', 302);
 	}
+	logInfo(
+		'auth.google_started',
+		apiLogFields('GET /api/auth/google', requestId, { status: 302 }),
+	);
 	const state = generateOAuthState();
 	cookies.set('rgp_oauth_state', state, {
 		path: '/',

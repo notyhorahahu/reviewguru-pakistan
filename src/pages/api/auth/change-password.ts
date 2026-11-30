@@ -26,10 +26,13 @@ import {
 	safeAudit,
 	setSessionCookie,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import { validatePassword } from '../../../lib/validation';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:change-password:${ipHash ?? 'unknown'}`);
@@ -51,6 +54,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
 		const full = await getUserById(user.id);
 		if (!full || !verifyPassword(full, String(body.currentPassword))) {
+			logWarn(
+				'auth.password_change_failed',
+				apiLogFields('POST /api/auth/change-password', requestId, {
+					status: 400,
+					userId: user.id,
+					reason: 'wrong_current_password',
+					ipHash,
+				}),
+			);
 			return errorJson('Current password is incorrect.', 400);
 		}
 
@@ -73,11 +85,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'auth.password_changed',
+			apiLogFields('POST /api/auth/change-password', requestId, {
+				status: 200,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			message: 'Your password was changed. You have been signed out on your other devices.',
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/change-password', requestId);
 	}
 };

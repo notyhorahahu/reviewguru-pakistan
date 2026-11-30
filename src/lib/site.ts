@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { query } from './db';
 import { getBestOf, getBusinesses, getProfessionals, setDbDegraded } from './content';
+import { getHiddenBusinessSlugs } from './moderation';
 import { logWarn } from './logger';
 import { bayesianScore } from './ranking';
 import type { Business, Professional, ProfessionalType } from './types';
@@ -290,9 +291,12 @@ export async function getBestListSummaries(): Promise<BestListSummary[]> {
 			combos.push({ category: b.category, city: b.city });
 		}
 	}
+	// Fetch the hidden set ONCE and share it across every combo so
+	// getBestOf does not run one extra query per combo (Phase 6).
+	const hidden = await getHiddenBusinessSlugs();
 	const summaries: BestListSummary[] = [];
 	for (const combo of combos) {
-		const ranked = await getBestOf(combo.category, combo.city, 15);
+		const ranked = await getBestOf(combo.category, combo.city, 15, hidden);
 		if (ranked.length === 0) continue;
 		const totalReviews = ranked.reduce((t, b) => t + b.reviewCount, 0);
 		const meanRating =

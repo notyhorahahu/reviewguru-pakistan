@@ -31,6 +31,8 @@ import {
 	safeAudit,
 	setSessionCookie,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import {
 	validateDisplayName,
@@ -38,7 +40,8 @@ import {
 	validatePassword,
 } from '../../../lib/validation';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:register:${ipHash ?? 'unknown'}`);
@@ -72,7 +75,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			const token = await createEmailVerificationToken(user.id);
 			verificationLink = `/verify-email?token=${token}`;
 		} catch (err) {
-			console.error('[api/auth/register] verification token failed', err);
+			logWarn(
+				'auth.register_verification_token_failed',
+				apiLogFields('POST /api/auth/register', requestId, {
+					userId: user.id,
+				}),
+				err,
+			);
 		}
 
 		const session = await createSession(
@@ -90,6 +99,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'auth.registered',
+			apiLogFields('POST /api/auth/register', requestId, {
+				status: 201,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 
 		return json(
 			{
@@ -109,6 +126,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			201,
 		);
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/register', requestId);
 	}
 };

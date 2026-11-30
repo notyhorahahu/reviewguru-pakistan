@@ -1,0 +1,190 @@
+---
+// Cookie policy — the real list of every cookie and stored item
+// (Phase 7, SEC-21). Must stay in sync with docs/cookie-audit.md.
+// Consent is collected by the banner (src/components/CookieBanner.astro):
+// no non-essential tracking loads before the visitor chooses.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+	title="Cookie policy"
+	description="Cookie policy for ReviewGuru Pakistan: every cookie and stored item this site uses, what it does, and how to change your choice."
+>
+	<div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+			Cookie policy
+		</h1>
+		<p class="mt-4 leading-relaxed text-body">
+			This page lists every cookie this site sets and every item it stores
+			in your browser, what each one does, and how long it lasts. It was
+			last updated on 30 November 2026.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Your choice comes first</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			When you first visit, a banner asks you to accept all cookies, reject
+			the optional ones, or customise your choice. Essential cookies are
+			always on — the site cannot keep you signed in without them. Analytics
+			only loads if you allow it, and we use no marketing cookies at all.
+			You can change your choice any time with the
+			<button
+				type="button"
+				data-open-cookie-settings
+				class="cursor-pointer font-medium text-brand underline underline-offset-2"
+			>
+				Cookie settings
+			</button>
+			control in the footer, or by clearing cookies in your browser.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Cookies this site sets</h2>
+		<div class="mt-4 overflow-x-auto">
+			<table class="w-full min-w-[560px] border-collapse text-left text-sm leading-relaxed">
+				<thead>
+					<tr class="border-b border-line text-ink">
+						<th class="py-2 pr-3 font-semibold">Cookie</th>
+						<th class="py-2 pr-3 font-semibold">Purpose</th>
+						<th class="py-2 pr-3 font-semibold">Lasts</th>
+						<th class="py-2 font-semibold">Flags</th>
+					</tr>
+				</thead>
+				<tbody class="text-body">
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_session</code></td>
+						<td class="py-3 pr-3">
+							Your sign-in session. It holds a random session token that
+							identifies your account on the server. Essential.
+						</td>
+						<td class="py-3 pr-3">7 days</td>
+						<td class="py-3">HttpOnly, Secure in production, SameSite=Lax</td>
+					</tr>
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_csrf</code></td>
+						<td class="py-3 pr-3">
+							Security token that protects forms and API calls against
+							forgery (double-submit check). Essential.
+						</td>
+						<td class="py-3 pr-3">7 days</td>
+						<td class="py-3">Secure in production, SameSite=Lax (not HttpOnly — page scripts must read it)</td>
+					</tr>
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_consent</code></td>
+						<td class="py-3 pr-3">
+							Your cookie choice from the banner: three yes/no values
+							(essential, analytics, marketing) and the date you chose.
+							Essential for remembering your choice.
+						</td>
+						<td class="py-3 pr-3">1 year</td>
+						<td class="py-3">SameSite=Lax, Secure on HTTPS (not HttpOnly — the banner script must read it; it holds no personal data)</td>
+					</tr>
+					<tr class="align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_oauth_state</code></td>
+						<td class="py-3 pr-3">
+							Short-lived random value that protects the Google sign-in
+							round-trip. Only set while you are signing in with Google,
+							and deleted as soon as the sign-in finishes.
+						</td>
+						<td class="py-3 pr-3">10 minutes</td>
+						<td class="py-3">HttpOnly, Secure in production, SameSite=Lax</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Analytics — only with your permission</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			We use Vercel Analytics to count page visits and see which pages are
+			popular. It sets no cookies of its own and does not track individual
+			visitors across sites. The Analytics script
+			(<code>https://va.vercel-scripts.com/v1/script.js</code>) is loaded
+			only after you allow analytics in the cookie banner or the
+			preferences panel. If you reject analytics — or have not chosen yet
+			— the script is never loaded and no visit is counted.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">What is stored in your browser (localStorage)</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			These items never leave your device; they are not sent to our server.
+		</p>
+		<div class="mt-4 overflow-x-auto">
+			<table class="w-full min-w-[560px] border-collapse text-left text-sm leading-relaxed">
+				<thead>
+					<tr class="border-b border-line text-ink">
+						<th class="py-2 pr-3 font-semibold">Key</th>
+						<th class="py-2 pr-3 font-semibold">Purpose</th>
+						<th class="py-2 font-semibold">Lasts</th>
+					</tr>
+				</thead>
+				<tbody class="text-body">
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp-consent</code></td>
+						<td class="py-3 pr-3">
+							Your cookie choice (same values as the
+							<code>rgp_consent</code> cookie above), so the banner can
+							read it without a server round-trip.
+						</td>
+						<td class="py-3">Until you clear site data</td>
+					</tr>
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rg-review-draft:{'{slug}'}</code></td>
+						<td class="py-3 pr-3">
+							Your unsent review draft for one business, so you do not
+							lose what you typed. Deleted when the review is submitted.
+						</td>
+						<td class="py-3">Until submitted or cleared</td>
+					</tr>
+					<tr class="align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rg-helpful:{'{…'}</code></td>
+						<td class="py-3 pr-3">
+							A per-device note that you already voted “helpful” on a
+							review. Your vote itself is stored on your account on the
+							server; this is only a local fallback.
+						</td>
+						<td class="py-3">Until you clear site data</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">What we do not set</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			No advertising or tracking cookies, no third-party cookies, and no
+			cookies that follow you to other sites. Our hosting provider
+			(Vercel) may set technical cookies needed to serve the site
+			securely. No map or other external service is embedded in any page,
+			so no other service sets cookies here.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">How to change or delete cookies</h2>
+		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
+			<li>
+				Use the
+				<button
+					type="button"
+					data-open-cookie-settings
+					class="cursor-pointer font-medium text-brand underline underline-offset-2"
+				>
+					Cookie settings
+				</button>
+				control in the footer to change your analytics choice — the
+				change applies immediately, and turning analytics off stops
+				further loading (visits already counted cannot be un-counted).
+			</li>
+			<li>
+				Sign out to delete your session cookie
+				(<code>rgp_session</code>) at once; it also expires on its own
+				after 7 days.
+			</li>
+			<li>
+				Clear cookies for this site in your browser settings to remove
+				everything above, including your stored consent choice — the
+				banner will ask you again on your next visit.
+			</li>
+		</ul>
+
+		<p class="mt-10 border-t border-line pt-6 text-sm text-meta">
+			Last updated: 30 November 2026. See also our
+			<a href="/privacy" class="font-medium text-brand underline underline-offset-2">privacy policy</a>.
+		</p>
+	</div>
+</BaseLayout>

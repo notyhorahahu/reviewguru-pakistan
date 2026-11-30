@@ -15,17 +15,36 @@ import {
 	safeAudit,
 	setSessionCookie,
 } from '../../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../../lib/logger';
 
-export const GET: APIRoute = async ({ url, cookies, request, redirect }) => {
+export const GET: APIRoute = async ({ url, cookies, request, redirect, locals }) => {
+	// Declared here (not inside try) so the early-return branches below
+	// can log too.
+	const requestId = getRequestId(locals);
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
 	const storedState = cookies.get('rgp_oauth_state')?.value;
 	cookies.delete('rgp_oauth_state', { path: '/' });
 
 	if (url.searchParams.get('error')) {
+		logWarn(
+			'auth.google_denied',
+			apiLogFields('GET /api/auth/google/callback', requestId, {
+				status: 302,
+				reason: 'user_denied',
+			}),
+		);
 		return redirect('/login?error=google-denied', 302);
 	}
 	if (!code || !state || !validateCsrfToken(state, storedState)) {
+		logWarn(
+			'auth.google_state_mismatch',
+			apiLogFields('GET /api/auth/google/callback', requestId, {
+				status: 302,
+				reason: !code || !state ? 'missing_code_or_state' : 'state_mismatch',
+			}),
+		);
 		return redirect('/login?error=google-state', 302);
 	}
 
@@ -43,9 +62,23 @@ export const GET: APIRoute = async ({ url, cookies, request, redirect }) => {
 			entityId: user.id,
 			ipHash: clientIpHash(request),
 		});
+		logInfo(
+			'auth.google_login_succeeded',
+			apiLogFields('GET /api/auth/google/callback', requestId, {
+				status: 302,
+				userId: user.id,
+				ipHash: clientIpHash(request),
+			}),
+		);
 		return redirect('/account', 302);
 	} catch (err) {
-		console.error('[api/auth/google/callback] sign-in failed', err);
+		logWarn(
+			'auth.google_login_failed',
+			apiLogFields('GET /api/auth/google/callback', requestId, {
+				status: 302,
+			}),
+			err,
+		);
 		if (isDbNotReadyError(err)) {
 			return redirect('/login?error=accounts-setup', 302);
 		}

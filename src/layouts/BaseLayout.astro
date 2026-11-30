@@ -4,7 +4,12 @@
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import Toast from '../components/Toast.astro';
-import Analytics from '@vercel/analytics/astro';
+// CookieBanner replaces the unconditional analytics component
+// (Phase 7, SEC-21): Vercel Analytics must NOT load until the visitor
+// consents, so it is injected client-side by the banner only when
+// consent.analytics is true — never rendered unconditionally in the
+// initial HTML.
+import CookieBanner from '../components/CookieBanner.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -20,7 +25,28 @@ const {
 } = Astro.props;
 
 const fullTitle = title ? `${title} | ReviewGuru Pakistan` : 'ReviewGuru Pakistan';
-const canonical = Astro.url.href;
+
+// Canonical URL (Phase 8): always the production URL, never localhost,
+// never a query string, never a trailing slash (except the root).
+// Astro.url is the *request* URL, so using it verbatim leaked the dev
+// origin in dev and ?q= / trailing-slash duplicates in production.
+// Astro.site is the production origin from astro.config.mjs.
+const siteOrigin = (Astro.site?.origin ?? Astro.url.origin).replace(/\/$/, '');
+const cleanPath =
+	Astro.url.pathname.length > 1
+		? Astro.url.pathname.replace(/\/$/, '')
+		: Astro.url.pathname;
+const canonical = `${siteOrigin}${cleanPath}`;
+
+// og:image must be an absolute URL for scrapers; callers pass a local
+// path (/images/...) or nothing. Default is a real local category photo,
+// never a placeholder URL.
+const DEFAULT_OG_IMAGE = '/images/categories/restaurants.jpg';
+const ogImageAbsolute = (() => {
+	const raw = ogImage ?? DEFAULT_OG_IMAGE;
+	if (/^https?:\/\//.test(raw)) return raw;
+	return `${siteOrigin}${raw.startsWith('/') ? raw : `/${raw}`}`;
+})();
 ---
 
 <!doctype html>
@@ -38,11 +64,11 @@ const canonical = Astro.url.href;
 		<meta property="og:title" content={fullTitle} />
 		<meta property="og:description" content={description} />
 		<meta property="og:url" content={canonical} />
-		{ogImage && <meta property="og:image" content={ogImage} />}
+		<meta property="og:image" content={ogImageAbsolute} />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content={fullTitle} />
 		<meta name="twitter:description" content={description} />
-		{ogImage && <meta name="twitter:image" content={ogImage} />}
+		<meta name="twitter:image" content={ogImageAbsolute} />
 		<!-- Poppins is self-hosted (SEC-12): woff2 files in public/fonts/,
 		     @font-face rules in src/styles/global.css. No Google Fonts
 		     link, no preconnects, no third-party font origin. -->
@@ -54,6 +80,6 @@ const canonical = Astro.url.href;
 		</main>
 		<Footer />
 		<Toast />
-		<Analytics />
+		<CookieBanner />
 	</body>
 </html>

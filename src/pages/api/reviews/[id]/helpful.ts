@@ -18,9 +18,12 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../../lib/logger';
 import { apiLimiter } from '../../../../lib/rate-limit';
 
-export const POST: APIRoute = async ({ request, cookies, params }) => {
+export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:helpful:${ipHash ?? 'unknown'}`);
@@ -55,6 +58,15 @@ export const POST: APIRoute = async ({ request, cookies, params }) => {
 			return errorJson('This review does not exist.', 404);
 		}
 		if (row.user_id === user.id) {
+			logWarn(
+				'review.vote_forbidden',
+				apiLogFields('POST /api/reviews/[id]/helpful', requestId, {
+					status: 403,
+					reviewId,
+					userId: user.id,
+					reason: 'own_review',
+				}),
+			);
 			return errorJson('You cannot vote on your own review.', 403);
 		}
 
@@ -91,12 +103,23 @@ export const POST: APIRoute = async ({ request, cookies, params }) => {
 			details: { vote },
 			ipHash,
 		});
+		logInfo(
+			'review.voted',
+			apiLogFields('POST /api/reviews/[id]/helpful', requestId, {
+				status: 200,
+				reviewId,
+				vote,
+				helpfulCount: recomputed.rows[0]?.helpful_count ?? 0,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			helpfulCount: recomputed.rows[0]?.helpful_count ?? 0,
 			vote,
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/reviews/[id]/helpful', requestId);
 	}
 };

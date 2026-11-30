@@ -71,15 +71,84 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			and we will look into it.
 		</p>
 
-		<h2 id="cookies" class="mt-10 scroll-mt-24 text-xl font-bold text-ink">Cookies</h2>
+		<h2 id="cookies" class="mt-10 scroll-mt-24 text-xl font-bold text-ink">Cookies and your consent</h2>
 		<p class="mt-3 leading-relaxed text-body">
-			This site does not set tracking cookies. When you sign in, we set a session
-			cookie (<code>rgp_session</code>) that keeps you signed in for 7 days, and a
-			security cookie (<code>rgp_csrf</code>) that protects forms against forgery.
-			Both are needed for the site to work; signing out deletes the session cookie.
-			Our hosting provider may set technical cookies that are needed for the site to
-			work securely, and any external service embedded in a page (for example, a map)
-			may set its own cookies under its own policy.
+			When you first visit, a banner asks you to accept all cookies, reject
+			the optional ones, or customise your choice. Essential cookies are
+			always on — the site cannot keep you signed in without them. Our
+			analytics (Vercel Analytics, which sets no cookies of its own and
+			does not track you across sites) only loads if you allow it; if you
+			reject it, or have not chosen yet, it never loads. We use no
+			marketing cookies and share no data with advertisers. Your choice
+			is stored in your browser (localStorage key
+			<code>rgp-consent</code>) and in a cookie
+			(<code>rgp_consent</code>, 1 year) that holds only your three
+			yes/no choices — no personal data. You can change your choice any
+			time with “Cookie settings” in the footer. The full list of
+			cookies is on our
+			<a href="/cookie-policy" class="font-medium text-brand underline underline-offset-2">cookie policy</a>
+			page.
+		</p>
+		<p class="mt-3 leading-relaxed text-body">
+			When you sign in, we set a session cookie
+			(<code>rgp_session</code>) that keeps you signed in for 7 days, and a
+			security cookie (<code>rgp_csrf</code>) that protects forms against
+			forgery. Both are needed for the site to work; signing out deletes
+			the session cookie. While you sign in with Google, a short-lived
+			security cookie (<code>rgp_oauth_state</code>, 10 minutes) protects
+			that sign-in and is deleted as soon as it finishes. Our hosting
+			provider may set technical cookies that are needed for the site to
+			work securely, and no other external service is embedded in any
+			page.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">How long we keep your data</h2>
+		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
+			<li>
+				<strong class="font-semibold text-ink">Reviews:</strong> kept
+				indefinitely unless deleted. Reviews are public content; when
+				you delete one it is hidden, not hard-deleted, so moderators
+				can still see that it existed.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">Accounts:</strong> kept
+				until you ask for deletion and an admin acts on it (see below).
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">Sign-in and security records:</strong>
+				audit logs of sign-ins, failed attempts, review changes and
+				moderation actions are kept for 12 months, then deleted. They
+				never contain passwords, session tokens, or raw IP addresses —
+				only a hash of the IP.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">Sessions:</strong> a
+				sign-in session lasts 7 days. Sign-in sessions and expired
+				verification/reset links are removed when the account is
+				deleted; expired rows are otherwise cleaned up periodically.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">Votes, reports and claims:</strong>
+				kept while your account exists, and deleted with it. Reports
+				that led to a moderation decision may be kept in anonymised
+				form in the audit log for 12 months.
+			</li>
+		</ul>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Deleting your account</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			You can request deletion from your
+			<a href="/account" class="font-medium text-brand underline underline-offset-2">account page</a>.
+			The request is recorded and an admin reviews it — nothing is
+			deleted automatically. When the admin acts on it, your account
+			row is deleted, together with your sign-in sessions, verification
+			and password-reset links, Google sign-in link, votes, reports and
+			business claims. Your reviews stay visible — they are public
+			content — but they are no longer linked to any account, and an
+			admin can remove them at your request. Audit-log rows about your
+			actions are kept for 12 months with the actor anonymised, so
+			moderation stays accountable without identifying you. If you
+			change your mind, contact us before an admin acts on the request.
 		</p>
 
 		<h2 class="mt-10 text-xl font-bold text-ink">Your choices</h2>
@@ -87,7 +156,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			You can edit or delete your own reviews, remove your votes, and change your
 			password from your <a href="/account" class="font-medium text-brand underline underline-offset-2">account page</a>.
 			You can also ask for your account to be deleted from there — deletion is handled
-			by an admin, and your reviews stay visible unless an admin removes them. For a
+			by an admin, and your reviews stay visible unless an admin removes them (see
+			“Deleting your account” above). You can change your cookie choice any time with
+			“Cookie settings” in the footer. For a
 			listing that concerns you, or anything else, contact us through the
 			<a href="/contact" class="font-medium text-brand underline underline-offset-2">contact page</a>.
 			Reviews are only removed when they break our

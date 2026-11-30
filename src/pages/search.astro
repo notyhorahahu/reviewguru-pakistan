@@ -8,6 +8,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import BusinessCard from '../components/BusinessCard.astro';
 import Pagination from '../components/Pagination.astro';
 import { getBusinesses, searchBusinesses } from '../lib/content';
+import { getHiddenBusinessSlugs } from '../lib/moderation';
 import { CITIES, cityBySlug } from '../data/taxonomy';
 import {
 	attachAggregates,
@@ -36,6 +37,9 @@ if (cityObj) {
 if (!q && cityObj) {
 	results = (await getBusinesses()).filter((b) => b.city === cityObj.slug);
 }
+// Businesses hidden by moderation never appear in results.
+const hiddenSlugs = await getHiddenBusinessSlugs();
+results = results.filter((b) => !hiddenSlugs.has(b.slug));
 
 const aggregates = await getReviewAggregates();
 const page = paginate(attachAggregates(results, aggregates), pageFromUrl(Astro.url));
@@ -47,7 +51,7 @@ const heading = q
 ---
 
 <BaseLayout
-	title={q ? `Search: ${q} | ReviewGuru Pakistan` : 'Search | ReviewGuru Pakistan'}
+	title={q ? `Search: ${q}` : 'Search'}
 	description={
 		q
 			? `${page.total} ${page.total === 1 ? 'result' : 'results'} for “${q}” on ReviewGuru Pakistan.`

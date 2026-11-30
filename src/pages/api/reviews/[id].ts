@@ -19,6 +19,8 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import {
 	validateReviewBody,
@@ -31,7 +33,8 @@ function parseId(id: string | undefined): number | null {
 	return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-export const PUT: APIRoute = async ({ request, cookies, params }) => {
+export const PUT: APIRoute = async ({ request, cookies, params, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:review-put:${ipHash ?? 'unknown'}`);
@@ -64,6 +67,15 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
 		}
 		const row = existing.rows[0];
 		if (row.user_id !== user.id) {
+			logWarn(
+				'review.update_forbidden',
+				apiLogFields('PUT /api/reviews/[id]', requestId, {
+					status: 403,
+					reviewId,
+					userId: user.id,
+					ipHash,
+				}),
+			);
 			return errorJson('You can only edit your own reviews.', 403);
 		}
 		if (row.status === 'hidden') {
@@ -96,17 +108,28 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
 			details: { rating },
 			ipHash,
 		});
+		logInfo(
+			'review.updated',
+			apiLogFields('PUT /api/reviews/[id]', requestId, {
+				status: 200,
+				reviewId,
+				rating,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			review: { id: reviewId, status: 'pending' },
 			message: 'Review updated — it will appear after moderation.',
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'PUT /api/reviews/[id]', requestId);
 	}
 };
 
-export const DELETE: APIRoute = async ({ request, cookies, params }) => {
+export const DELETE: APIRoute = async ({ request, cookies, params, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:review-del:${ipHash ?? 'unknown'}`);
@@ -131,6 +154,15 @@ export const DELETE: APIRoute = async ({ request, cookies, params }) => {
 		const isModerator =
 			user.role === 'moderator' || user.role === 'admin';
 		if (!isOwner && !isModerator) {
+			logWarn(
+				'review.delete_forbidden',
+				apiLogFields('DELETE /api/reviews/[id]', requestId, {
+					status: 403,
+					reviewId,
+					userId: user.id,
+					ipHash,
+				}),
+			);
 			return errorJson('You can only delete your own reviews.', 403);
 		}
 
@@ -146,8 +178,18 @@ export const DELETE: APIRoute = async ({ request, cookies, params }) => {
 			details: { by: isOwner ? 'owner' : user.role },
 			ipHash,
 		});
+		logInfo(
+			'review.deleted',
+			apiLogFields('DELETE /api/reviews/[id]', requestId, {
+				status: 200,
+				reviewId,
+				by: isOwner ? 'owner' : user.role,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({ ok: true, message: 'Review deleted.' });
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'DELETE /api/reviews/[id]', requestId);
 	}
 };

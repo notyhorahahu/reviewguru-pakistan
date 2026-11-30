@@ -5,8 +5,11 @@ export const prerender = false;
 import type { APIRoute } from 'astro';
 import { getCurrentUser } from '../../../lib/auth';
 import { errorJson, handleApiError, json } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 
-export const GET: APIRoute = async ({ cookies }) => {
+export const GET: APIRoute = async ({ cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const user = await getCurrentUser(cookies);
 		if (!user) return errorJson('Sign in required.', 401);
@@ -21,6 +24,6 @@ export const GET: APIRoute = async ({ cookies }) => {
 			},
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'GET /api/auth/me', requestId);
 	}
 };

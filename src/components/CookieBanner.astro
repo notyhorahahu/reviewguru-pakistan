@@ -1,0 +1,406 @@
+---
+// CookieBanner.astro — consent banner + preferences (Phase 7, SEC-21).
+//
+// Vanilla JS only: no third-party consent library, no framework.
+// Rendered on every page via BaseLayout (replaces the unconditional
+// <Analytics /> — see below).
+//
+// CONSENT DESIGN
+// - Storage: localStorage key `rgp-consent` AND a cookie `rgp_consent`,
+//   both holding the same JSON:
+//     { essential: true, analytics: boolean, marketing: boolean,
+//       updatedAt: ISO string, version: 1 }
+//   The cookie is NOT httpOnly on purpose: this banner script (page JS)
+//   must read it, and the server can read it too. It contains only
+//   three booleans + a timestamp — no identifier, no personal data.
+//   SameSite=Lax, Path=/, 1-year expiry, Secure on HTTPS.
+// - The banner shows ONLY when no valid stored consent exists. Once a
+//   choice is saved it never reappears (until the version changes).
+// - ANALYTICS GATING: Vercel Analytics is NEVER in the initial HTML.
+//   The script https://va.vercel-scripts.com/v1/script.js is injected
+//   by this component ONLY after consent.analytics is true — either
+//   from stored consent on page load, or right after the visitor
+//   accepts. Reject (or no choice yet) = the script is never loaded.
+//   This is why <Analytics /> was removed from BaseLayout: Astro
+//   renders it server-side, so it cannot be gated on a client-side
+//   consent choice. The CSP already allowlists va.vercel-scripts.com
+//   (script-src + connect-src) — no vercel.json change needed.
+// - MARKETING: there are no marketing cookies and no advertiser data
+//   sharing. The toggle exists so the choice is explicit, and it is
+//   honestly labelled as "nothing to turn on".
+// - "Cookie settings" (footer, [data-open-cookie-settings]) reopens
+//   the preferences panel so consent can be changed at any time.
+// - Accessibility: the panel is a modal dialog (role="dialog",
+//   aria-modal); opening it moves focus inside, Esc closes it, focus
+//   returns to the opener, Tab is trapped inside while open. The
+//   banner itself never blocks the page: content stays usable behind it.
+
+---
+
+<div
+	id="rgp-cookie-banner"
+	class="fixed inset-x-0 bottom-0 z-50 hidden border-t border-line bg-white shadow-[0_-8px_24px_rgb(0_0_0/0.10)]"
+	role="region"
+	aria-label="Cookie consent"
+>
+	<div
+		class="mx-auto flex max-w-[1220px] flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between"
+	>
+		<p class="max-w-2xl text-sm leading-relaxed text-body">
+			We use cookies to keep you signed in and to understand how the site is
+			used. You can accept all cookies, reject the optional ones, or choose
+			for yourself. Read our
+			<a href="/cookie-policy" class="font-medium text-brand underline underline-offset-2"
+				>cookie policy</a
+			>.
+		</p>
+		<div class="flex flex-wrap items-center gap-2.5">
+			<button
+				type="button"
+				id="rgp-consent-accept"
+				class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+			>
+				Accept all
+			</button>
+			<button
+				type="button"
+				id="rgp-consent-reject"
+				class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+			>
+				Reject all
+			</button>
+			<button
+				type="button"
+				id="rgp-consent-customise"
+				class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-cream px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+			>
+				Customise
+			</button>
+		</div>
+	</div>
+</div>
+
+<div
+	id="rgp-cookie-dialog-wrap"
+	class="fixed inset-0 z-[60] hidden items-center justify-center p-4"
+>
+	<div
+		class="absolute inset-0 bg-black/50"
+		data-rgp-dialog-close
+		aria-hidden="true"
+	></div>
+	<div
+		id="rgp-cookie-dialog"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="rgp-cookie-dialog-title"
+		class="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+	>
+		<h2 id="rgp-cookie-dialog-title" class="text-xl font-bold text-ink">
+			Cookie preferences
+		</h2>
+		<p class="mt-2 text-sm leading-relaxed text-body">
+			Choose which cookies we may use. Essential cookies are always on —
+			the site cannot work without them. You can change your choice any
+			time from “Cookie settings” in the footer.
+		</p>
+
+		<div class="mt-5 space-y-3">
+			<label
+				class="flex items-start justify-between gap-4 rounded-xl border border-line bg-cream-soft p-4"
+			>
+				<span>
+					<span class="block text-sm font-semibold text-ink">
+						Essential cookies — always on
+					</span>
+					<span class="mt-1 block text-sm leading-relaxed text-body">
+						Your sign-in session (<code>rgp_session</code>, 7 days) and a
+						security token that protects forms against forgery
+						(<code>rgp_csrf</code>, 7 days). Without these you cannot stay
+						signed in or submit anything.
+					</span>
+				</span>
+				<input
+					type="checkbox"
+					checked
+					disabled
+					aria-label="Essential cookies, always on"
+					class="mt-1 h-5 w-5 shrink-0 accent-brand"
+				/>
+			</label>
+
+			<label
+				class="flex items-start justify-between gap-4 rounded-xl border border-line bg-white p-4"
+			>
+				<span>
+					<span class="block text-sm font-semibold text-ink">
+						Analytics cookies
+					</span>
+					<span class="mt-1 block text-sm leading-relaxed text-body">
+						Vercel Analytics — counts page visits so we can see which pages
+						are popular. It sets no cookies and does not track you across
+						sites. The Analytics script is only loaded if you allow it here.
+					</span>
+				</span>
+				<input
+					id="rgp-consent-analytics"
+					type="checkbox"
+					class="mt-1 h-5 w-5 shrink-0 accent-brand"
+				/>
+			</label>
+
+			<label
+				class="flex items-start justify-between gap-4 rounded-xl border border-line bg-white p-4"
+			>
+				<span>
+					<span class="block text-sm font-semibold text-ink">
+						Marketing cookies
+					</span>
+					<span class="mt-1 block text-sm leading-relaxed text-body">
+						We do not use marketing cookies and do not share data with
+						advertisers. This stays off — there is nothing to turn on.
+					</span>
+				</span>
+				<input
+					id="rgp-consent-marketing"
+					type="checkbox"
+					class="mt-1 h-5 w-5 shrink-0 accent-brand"
+				/>
+			</label>
+		</div>
+
+		<div class="mt-6 flex flex-wrap items-center gap-2.5">
+			<button
+				type="button"
+				id="rgp-consent-save"
+				class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+			>
+				Save preferences
+			</button>
+			<button
+				type="button"
+				id="rgp-consent-cancel"
+				class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+			>
+				Cancel
+			</button>
+		</div>
+		<p class="mt-4 text-sm text-meta">
+			Full list of cookies and stored data:
+			<a href="/cookie-policy" class="font-medium text-brand underline underline-offset-2"
+				>cookie policy</a
+			>.
+		</p>
+	</div>
+</div>
+
+<script>
+	(function () {
+		var KEY = 'rgp-consent';
+		var COOKIE = 'rgp_consent';
+		var VERSION = 1;
+		var ANALYTICS_SRC = 'https://va.vercel-scripts.com/v1/script.js';
+		var analyticsLoaded = false;
+
+		var banner = document.getElementById('rgp-cookie-banner');
+		var wrap = document.getElementById('rgp-cookie-dialog-wrap');
+		var dialog = document.getElementById('rgp-cookie-dialog');
+		var analyticsBox = document.getElementById('rgp-consent-analytics');
+		var marketingBox = document.getElementById('rgp-consent-marketing');
+		var lastFocused = null;
+
+		function readStored() {
+			try {
+				var raw = window.localStorage.getItem(KEY);
+				if (raw) return JSON.parse(raw);
+			} catch (e) {
+				/* storage unavailable — fall through to the cookie */
+			}
+			var m = document.cookie.match(
+				new RegExp('(?:^|; )' + COOKIE + '=([^;]*)'),
+			);
+			if (m) {
+				try {
+					return JSON.parse(decodeURIComponent(m[1]));
+				} catch (e) {
+					return null;
+				}
+			}
+			return null;
+		}
+
+		function isValid(c) {
+			return (
+				c &&
+				c.version === VERSION &&
+				c.essential === true &&
+				typeof c.analytics === 'boolean' &&
+				typeof c.marketing === 'boolean'
+			);
+		}
+
+		// Save to BOTH stores so the server can read the cookie and the
+		// banner script can read localStorage. The cookie is NOT httpOnly
+		// on purpose (see the header comment): it holds only booleans.
+		function save(consent) {
+			consent.essential = true;
+			consent.version = VERSION;
+			consent.updatedAt = new Date().toISOString();
+			try {
+				window.localStorage.setItem(KEY, JSON.stringify(consent));
+			} catch (e) {
+				/* storage unavailable — the cookie still records it */
+			}
+			var value =
+				COOKIE +
+				'=' +
+				encodeURIComponent(JSON.stringify(consent)) +
+				'; Max-Age=31536000; Path=/; SameSite=Lax';
+			if (window.location.protocol === 'https:') value += '; Secure';
+			document.cookie = value;
+		}
+
+		// Analytics is loaded at most once, and only when consent allows.
+		// Never called before a choice, never called on a rejection.
+		function loadAnalytics() {
+			if (analyticsLoaded) return;
+			analyticsLoaded = true;
+			var s = document.createElement('script');
+			s.src = ANALYTICS_SRC;
+			s.defer = true;
+			document.head.appendChild(s);
+		}
+
+		function hideBanner() {
+			banner.classList.add('hidden');
+		}
+
+		function showBanner() {
+			banner.classList.remove('hidden');
+		}
+
+		function focusables() {
+			return dialog.querySelectorAll(
+				'button:not([disabled]), input:not([disabled]), a[href]',
+			);
+		}
+
+		function openDialog(opener) {
+			var stored = readStored();
+			analyticsBox.checked = Boolean(stored && stored.analytics);
+			marketingBox.checked = Boolean(stored && stored.marketing);
+			lastFocused = opener || document.activeElement;
+			wrap.classList.remove('hidden');
+			wrap.classList.add('flex');
+			var first = focusables()[0];
+			if (first) first.focus();
+		}
+
+		function closeDialog() {
+			wrap.classList.add('hidden');
+			wrap.classList.remove('flex');
+			if (lastFocused && typeof lastFocused.focus === 'function') {
+				lastFocused.focus();
+			}
+			lastFocused = null;
+		}
+
+		function saveFromPanel() {
+			var consent = {
+				analytics: analyticsBox.checked,
+				marketing: marketingBox.checked,
+			};
+			save(consent);
+			if (consent.analytics) loadAnalytics();
+			closeDialog();
+			hideBanner();
+		}
+
+		// --- wiring -------------------------------------------------------
+		document
+			.getElementById('rgp-consent-accept')
+			.addEventListener('click', function () {
+				save({ analytics: true, marketing: false });
+				loadAnalytics();
+				hideBanner();
+			});
+
+		document
+			.getElementById('rgp-consent-reject')
+			.addEventListener('click', function () {
+				save({ analytics: false, marketing: false });
+				hideBanner();
+			});
+
+		document
+			.getElementById('rgp-consent-customise')
+			.addEventListener('click', function (e) {
+				openDialog(e.currentTarget);
+			});
+
+		document
+			.getElementById('rgp-consent-save')
+			.addEventListener('click', saveFromPanel);
+
+		document
+			.getElementById('rgp-consent-cancel')
+			.addEventListener('click', closeDialog);
+
+		// Backdrop click closes the panel (no choice is saved).
+		wrap.addEventListener('click', function (e) {
+			if (e.target && e.target.hasAttribute('data-rgp-dialog-close')) {
+				closeDialog();
+			}
+		});
+
+		// Esc closes; Tab is trapped inside the dialog while it is open.
+		document.addEventListener('keydown', function (e) {
+			if (wrap.classList.contains('hidden')) return;
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				closeDialog();
+				return;
+			}
+			if (e.key !== 'Tab') return;
+			var items = focusables();
+			if (!items.length) return;
+			var first = items[0];
+			var last = items[items.length - 1];
+			if (e.shiftKey && document.activeElement === first) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
+		});
+
+		// Footer "Cookie settings" (and any future opener) reopens the panel.
+		document.addEventListener('click', function (e) {
+			var t =
+				e.target && e.target.closest
+					? e.target.closest('[data-open-cookie-settings]')
+					: null;
+			if (t) {
+				e.preventDefault();
+				openDialog(t);
+			}
+		});
+
+		// Public opener for any other caller.
+		window.rgpOpenCookieSettings = function () {
+			openDialog(null);
+		};
+
+		// --- initial state ------------------------------------------------
+		// No stored consent -> show the banner, load nothing.
+		// Stored consent with analytics -> load Analytics now.
+		// Stored consent without analytics -> never load it.
+		var stored = readStored();
+		if (isValid(stored)) {
+			if (stored.analytics) loadAnalytics();
+		} else {
+			showBanner();
+		}
+	})();
+</script>

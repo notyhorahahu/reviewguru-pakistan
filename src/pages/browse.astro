@@ -8,6 +8,7 @@ export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Pagination from '../components/Pagination.astro';
 import { getBusinesses } from '../lib/content';
+import { getHiddenBusinessSlugs } from '../lib/moderation';
 import {
 	pageFromUrl,
 	pageLink,
@@ -16,7 +17,8 @@ import {
 import { getStats } from '../lib/content';
 
 const stats = await getStats();
-const all = await getBusinesses();
+const hiddenSlugs = await getHiddenBusinessSlugs();
+const all = (await getBusinesses()).filter((b) => !hiddenSlugs.has(b.slug));
 const sorted = [...all].sort((a, b) => a.name.localeCompare(b.name));
 const page = paginate(sorted, pageFromUrl(Astro.url));
 

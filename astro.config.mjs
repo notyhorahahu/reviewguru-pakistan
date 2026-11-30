@@ -61,7 +61,30 @@ export default defineConfig({
 	adapter: vercel(),
 	integrations: [
 		sitemap({
-			filter: (page) => !page.includes('/admin') && !page.includes('/search'),
+			// Phase 8: keep private/auth pages out of the sitemap — they
+			// must never be indexed. /logout is a redirect-only route.
+			// /search was already excluded; /admin never existed.
+			filter: (page) =>
+				!page.includes('/admin') &&
+				!page.includes('/search') &&
+				!page.includes('/account') &&
+				!page.includes('/login') &&
+				!page.includes('/logout') &&
+				!page.includes('/register') &&
+				!page.includes('/forgot-password') &&
+				!page.includes('/reset-password') &&
+				!page.includes('/verify-email'),
+			// Phase 8: sitemap URLs must match the canonical URLs —
+			// no trailing slash (except the root). @astrojs/sitemap
+			// emits prerendered static pages with a trailing slash
+			// (/about/) while canonicals + internal links use /about.
+			serialize: (item) => ({
+				...item,
+				url:
+					item.url !== `${SITE}/` && item.url.endsWith('/')
+						? item.url.slice(0, -1)
+						: item.url,
+			}),
 			customPages: customPages(),
 		}),
 	],

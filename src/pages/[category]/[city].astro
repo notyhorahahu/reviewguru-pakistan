@@ -9,6 +9,7 @@ import BusinessCard from '../../components/BusinessCard.astro';
 import CategoryIcon from '../../components/CategoryIcon.astro';
 import Pagination from '../../components/Pagination.astro';
 import { getBusinessesByCategoryCity } from '../../lib/content';
+import { getHiddenBusinessSlugs } from '../../lib/moderation';
 import { categoryBySlug, cityBySlug } from '../../data/taxonomy';
 import {
 	categoryCover,
@@ -29,8 +30,11 @@ if (!cat || !cityObj) {
 	Astro.response.status = 404;
 }
 
+const hiddenSlugs = await getHiddenBusinessSlugs();
 const businesses = cat && cityObj
-	? await getBusinessesByCategoryCity(cat.slug, cityObj.slug)
+	? (await getBusinessesByCategoryCity(cat.slug, cityObj.slug)).filter(
+			(b) => !hiddenSlugs.has(b.slug),
+		)
 	: [];
 // Attach the real review aggregates (counts + averages only) so the
 // cards show true ratings and the list sorts by Bayesian score.
@@ -86,7 +90,7 @@ const rankedCount = businesses.filter(
 			<div>
 				{cover && (
 					<div class="relative">
-						<img src={cover} alt="" class="h-48 w-full bg-pill object-cover sm:h-60" decoding="async" />
+						<img src={cover} alt="" class="h-48 w-full bg-pill object-cover sm:h-60" decoding="async" fetchpriority="high" />
 						<div class="absolute inset-0 bg-ink/40" aria-hidden="true" />
 						<div class="absolute inset-x-0 bottom-0 mx-auto max-w-[1220px] px-4 pb-6 sm:px-6">
 							<h1 class="break-words text-3xl font-extrabold tracking-tight text-white sm:text-4xl">

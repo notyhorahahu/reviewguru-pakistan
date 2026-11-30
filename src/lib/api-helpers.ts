@@ -17,6 +17,33 @@ import {
 	type AuditLogInput,
 	type PublicUser,
 } from './auth';
+import { logError, logWarn, type LogFields } from './logger';
+
+// ---------------------------------------------------------------------------
+// Structured logging helpers (Phase 7, SEC-09)
+// ---------------------------------------------------------------------------
+
+/**
+ * Request ID set by src/middleware.ts (context.locals.requestId).
+ * API routes pass `locals` in and attach the returned id to every log
+ * line, so one id greps the whole request (middleware line + events).
+ */
+export function getRequestId(locals: unknown): string | undefined {
+	if (typeof locals === 'object' && locals !== null && 'requestId' in locals) {
+		const id = (locals as { requestId?: unknown }).requestId;
+		return typeof id === 'string' ? id : undefined;
+	}
+	return undefined;
+}
+
+/** Shorthand for a route-scoped event line (msg + route + requestId). */
+export function apiLogFields(
+	route: string,
+	requestId: string | undefined,
+	extra: LogFields = {},
+): LogFields {
+	return { requestId, route, ...extra };
+}
 
 // ---------------------------------------------------------------------------
 // JSON envelope
@@ -76,8 +103,19 @@ export function isDbNotReadyError(err: unknown): boolean {
 export const DB_NOT_READY_MESSAGE =
 	'Accounts are being set up — please try again shortly.';
 
-/** Map any thrown error to a safe JSON response (no stack traces). */
-export function handleApiError(err: unknown): Response {
+/**
+ * Map any thrown error to a safe JSON response (no stack traces) AND
+ * log a structured line for it (Phase 7, SEC-09): 4xx as `warn`,
+ * 5xx / unknown as `error`, always with route + status. Callers pass
+ * the route string and the request id from `getRequestId(locals)` so
+ * the line correlates with the middleware request line. The client
+ * never sees the log detail — only the generic message.
+ */
+export function handleApiError(
+	err: unknown,
+	route?: string,
+	requestId?: string,
+): Response {
 	if (
 		typeof err === 'object' &&
 		err !== null &&
@@ -86,12 +124,24 @@ export function handleApiError(err: unknown): Response {
 		typeof (err as { status: unknown }).status === 'number'
 	) {
 		const authErr = err as { code: string; status: number; message: string };
+		logWarn('api_error', {
+			requestId,
+			route,
+			status: authErr.status,
+			code: authErr.code,
+		});
 		return errorJson(authErr.message || 'Request failed.', authErr.status);
 	}
 	if (isDbNotReadyError(err)) {
+		logWarn('api_error', {
+			requestId,
+			route,
+			status: 503,
+			code: 'db_not_ready',
+		});
 		return errorJson(DB_NOT_READY_MESSAGE, 503);
 	}
-	console.error('[api] unhandled error', err);
+	logError('api_error', { requestId, route, status: 500 }, err);
 	return errorJson('Something went wrong. Please try again.', 500);
 }
 
@@ -104,7 +154,7 @@ export async function safeAudit(input: AuditLogInput): Promise<void> {
 	try {
 		await auditLog(input);
 	} catch (err) {
-		console.error('[api] audit log failed', err);
+		logWarn('audit_log_failed', { action: input.action }, err);
 	}
 }
 

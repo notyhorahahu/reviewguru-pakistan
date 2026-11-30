@@ -17,8 +17,11 @@ import {
 	json,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		if (!checkCsrf(request, cookies)) return csrfError();
 		const rawToken = cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -42,8 +45,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			action: 'auth.logout',
 			ipHash: clientIpHash(request),
 		});
+		logInfo(
+			'auth.logout',
+			apiLogFields('POST /api/auth/logout', requestId, {
+				status: 200,
+				userId,
+				ipHash: clientIpHash(request),
+			}),
+		);
 		return json({ ok: true });
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/logout', requestId);
 	}
 };

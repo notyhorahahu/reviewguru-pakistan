@@ -1,0 +1,232 @@
+---
+// Admin — review reports. Moderator+ only, server-side. Open reports
+// first (newest first). Resolving a report is audit-logged; "actioned"
+// needs a note saying what was done (usually the review action taken).
+// Resolving a report never edits the review itself — use the review
+// moderation queue for that.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
+import { isAdminNotReadyError } from '../../lib/moderation';
+import { query } from '../../lib/db';
+import { validatePagination } from '../../lib/validation';
+import { pageFromUrl, pageLink, paginate } from '../../lib/site';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (!user) {
+	return Astro.redirect('/admin/login?next=/admin/reports', 302);
+}
+const forbidden = user.role !== 'moderator' && user.role !== 'admin';
+if (forbidden) {
+	Astro.response.status = 403;
+}
+
+const statusFilter = (Astro.url.searchParams.get('status') ?? 'open').trim();
+const allowedStatuses = ['open', 'reviewed', 'actioned', 'dismissed', 'all'];
+const status = allowedStatuses.includes(statusFilter) ? statusFilter : 'open';
+const pagination = validatePagination(Astro.url.searchParams.get('page'), 20, 50);
+const pageNum = pagination.page;
+const perPage = 20;
+const offset = (pageNum - 1) * perPage;
+
+interface ReportRow {
+	id: string;
+	review_id: number;
+	business_slug: string;
+	business_name: string;
+	reviewer_name: string;
+	review_title: string | null;
+	review_body: string;
+	review_status: string;
+	reporter_email: string;
+	reason: string;
+	details: string | null;
+	created_at: Date;
+	status: string;
+}
+
+let rows: ReportRow[] = [];
+let total = 0;
+let notReady = false;
+if (!forbidden) {
+	try {
+		const params: unknown[] = [];
+		const where = status === 'all' ? '' : 'WHERE rep.status = $1';
+		if (status !== 'all') params.push(status);
+		const countRes = await query<{ n: string }>(
+			'SELECT COUNT(*) AS n FROM review_reports rep ' + where,
+			params,
+		);
+		total = Number(countRes.rows[0]?.n ?? 0);
+		const listParams: unknown[] = [...params, perPage, offset];
+		const listSql =
+			'SELECT rep.id, rep.review_id, r.business_slug, b.name AS business_name, ' +
+			'r.reviewer_name, r.title AS review_title, r.body AS review_body, r.status AS review_status, ' +
+			'u.email AS reporter_email, rep.reason, rep.details, rep.created_at, rep.status ' +
+			'FROM review_reports rep JOIN reviews r ON r.id = rep.review_id ' +
+			'JOIN businesses b ON b.slug = r.business_slug ' +
+			'JOIN users u ON u.id = rep.reporter_user_id ' + where +
+			' ORDER BY rep.created_at DESC LIMIT $' + String(params.length + 1) +
+			' OFFSET $' + String(params.length + 2);
+		const listRes = await query<ReportRow>(listSql, listParams);
+		rows = listRes.rows;
+	} catch (err) {
+		if (isAdminNotReadyError(err)) notReady = true;
+		else throw err;
+	}
+}
+
+const page = paginate(rows, pageNum, perPage);
+page.total = total;
+page.totalPages = Math.max(1, Math.ceil(total / perPage));
+---
+
+<BaseLayout title="Admin — reports" description="ReviewGuru Pakistan admin: review reports from users, resolve them.">
+	{user && !forbidden && <AdminNav current="reports" userName={user.displayName} userRole={user.role} />}
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		{
+			forbidden ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Not allowed</h1>
+					<p class="mt-3 max-w-xl text-[15px] leading-relaxed text-body">
+						You are signed in as {user.displayName} ({user.role}), and this account
+						does not have admin access.
+					</p>
+				</div>
+			) : notReady ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Reports</h1>
+					<p class="mt-3 max-w-xl rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Admin is being set up — the reports table has not been applied yet, so
+						there is nothing to show. Apply migrations 004, 005 and 006 in the
+						Neon SQL Editor first.
+					</p>
+				</div>
+			) : (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Reports ({total})</h1>
+					<div class="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+						{allowedStatuses.map((s) => (
+							<a
+								href={`/admin/reports?status=${s}`}
+								aria-current={status === s ? 'true' : undefined}
+								class={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+									status === s
+										? 'bg-brand text-white'
+										: 'border border-line bg-white text-ink hover:border-ink'
+								}`}
+							>
+								{s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}
+							</a>
+						))}
+					</div>
+
+					{rows.length === 0 ? (
+						<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+							No {status === 'all' ? '' : status + ' '}reports to show.
+						</p>
+					) : (
+						<ul class="mt-6 space-y-4">
+							{rows.map((row) => (
+								<li class="rounded-2xl border border-line bg-white p-5">
+									<div class="min-w-0">
+										<p class="text-sm text-meta">
+											Report on a review of{' '}
+											<a href={`/biz/${row.business_slug}`} class="font-semibold hover:underline">{row.business_name}</a>
+											{' · '}
+											{new Date(row.created_at).toLocaleDateString()}
+											{' · by '}
+											<span class="break-all">{row.reporter_email}</span>
+										</p>
+										<p class="mt-2 font-bold text-ink">
+											Reason: {row.reason}
+											<span class="ml-2 rounded-full bg-pill px-2 py-0.5 text-xs font-bold text-body">{row.status}</span>
+										</p>
+										{row.details && <p class="mt-1 text-[15px] leading-relaxed text-body">{row.details}</p>}
+										<p class="mt-3 text-[15px] leading-relaxed text-body">
+											<span class="font-semibold text-ink">{row.reviewer_name}</span>
+											{' '}({row.review_status}){row.review_title ? ` — “${row.review_title}”` : ''}:{' '}
+											{row.review_body.length > 300 ? row.review_body.slice(0, 300) + '…' : row.review_body}
+										</p>
+									</div>
+									{row.status === 'open' && (
+										<div class="mt-4 flex flex-wrap gap-2">
+											<button
+												type="button"
+												class="resolve inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink"
+												data-report-id={row.id}
+												data-status="reviewed"
+											>
+												Mark reviewed
+											</button>
+											<button
+												type="button"
+												class="resolve inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+												data-report-id={row.id}
+												data-status="actioned"
+											>
+												Mark actioned
+											</button>
+											<button
+												type="button"
+												class="resolve inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand"
+												data-report-id={row.id}
+												data-status="dismissed"
+											>
+												Dismiss
+											</button>
+										</div>
+									)}
+								</li>
+							))}
+						</ul>
+					)}
+					{page.totalPages > 1 && (
+						<div class="mt-6">
+							<Pagination page={page} url={Astro.url} link={pageLink} />
+						</div>
+					)}
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken }}>
+	const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+	const toast = (m, t) => window.rgToast?.(m, t);
+	document.querySelectorAll('.resolve').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const id = btn.getAttribute('data-report-id');
+			const status = btn.getAttribute('data-status');
+			let note = '';
+			if (status === 'actioned') {
+				if (!window.confirm('Mark this report actioned? Say what was done to the review (hidden, rejected, or left alone with a note).')) return;
+				note = window.prompt('What was done about this report? (required, recorded in the audit log)', '') ?? '';
+				if (!note.trim()) {
+					toast('A note is required when a report is marked actioned.', 'error');
+					return;
+				}
+			} else if (!window.confirm(`Mark this report ${status}?`)) {
+				return;
+			}
+			try {
+				const res = await fetch(`/api/admin/reports/${id}/resolve`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ status, note, confirm: true }),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not resolve this report.');
+				toast('Report resolved.', 'success');
+				window.location.reload();
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not resolve this report.', 'error');
+			}
+		});
+	});
+</script>

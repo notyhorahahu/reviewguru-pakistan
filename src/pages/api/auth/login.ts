@@ -11,6 +11,7 @@ import type { APIRoute } from 'astro';
 import {
 	createSession,
 	getUserByEmail,
+	hashToken,
 	isLockedOut,
 	recordFailedLogin,
 	resetFailedLogins,
@@ -28,12 +29,15 @@ import {
 	safeAudit,
 	setSessionCookie,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { authAttemptsLimiter } from '../../../lib/rate-limit';
 import { validateEmail } from '../../../lib/validation';
 
 const GENERIC_ERROR = 'Invalid email or password.';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const body = await readJsonBody(request);
 		if (!body) return errorJson('Invalid request body.', 400);
@@ -51,6 +55,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			`login:${ipHash ?? 'unknown'}:${email}`,
 		);
 		if (!limit.allowed) {
+			logWarn(
+				'auth.login_rate_limited',
+				apiLogFields('POST /api/auth/login', requestId, {
+					status: 429,
+					emailHash: hashToken(email),
+					ipHash,
+				}),
+			);
 			return errorJson(
 				'Too many sign-in attempts. Please try again in 15 minutes.',
 				429,
@@ -60,10 +72,18 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 		if (!checkCsrf(request, cookies)) return csrfError();
 
 		if (await isLockedOut(email)) {
+			logWarn(
+				'auth.login_locked_out',
+				apiLogFields('POST /api/auth/login', requestId, {
+					status: 429,
+					emailHash: hashToken(email),
+					ipHash,
+				}),
+			);
 			await safeAudit({
 				actorUserId: null,
 				action: 'login.locked_out',
-				details: { email },
+				details: { emailHash: hashToken(email) },
 				ipHash,
 			});
 			return errorJson(
@@ -78,10 +98,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			// Google-only account (same timing) and return the same
 			// generic error, so the email's existence is never revealed.
 			verifyPassword({ passwordHash: null }, password);
+			// Failed logins log the email HASH, never the raw email.
+			logWarn(
+				'auth.login_failed',
+				apiLogFields('POST /api/auth/login', requestId, {
+					status: 401,
+					emailHash: hashToken(email),
+					reason: 'unknown_email',
+					ipHash,
+				}),
+			);
 			await safeAudit({
 				actorUserId: null,
 				action: 'login.failed',
-				details: { email, reason: 'unknown_email' },
+				details: { emailHash: hashToken(email), reason: 'unknown_email' },
 				ipHash,
 			});
 			return errorJson(GENERIC_ERROR, 401);
@@ -91,8 +121,23 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			try {
 				await recordFailedLogin(email);
 			} catch (err) {
-				console.error('[api/auth/login] recordFailedLogin failed', err);
+				logWarn(
+					'auth.login_record_failed',
+					apiLogFields('POST /api/auth/login', requestId, {
+						userId: user.id,
+					}),
+					err,
+				);
 			}
+			logWarn(
+				'auth.login_failed',
+				apiLogFields('POST /api/auth/login', requestId, {
+					status: 401,
+					userId: user.id,
+					reason: 'wrong_password',
+					ipHash,
+				}),
+			);
 			await safeAudit({
 				actorUserId: user.id,
 				action: 'login.failed',
@@ -120,6 +165,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'auth.login_succeeded',
+			apiLogFields('POST /api/auth/login', requestId, {
+				status: 200,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 
 		return json({
 			ok: true,
@@ -132,6 +185,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			},
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/login', requestId);
 	}
 };

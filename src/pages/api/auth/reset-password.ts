@@ -17,10 +17,13 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import { validatePassword } from '../../../lib/validation';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:reset:${ipHash ?? 'unknown'}`);
@@ -41,6 +44,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			String(body.newPassword),
 		);
 		if (!user) {
+			logWarn(
+				'auth.password_reset_failed',
+				apiLogFields('POST /api/auth/reset-password', requestId, {
+					status: 400,
+					reason: 'invalid_token',
+					ipHash,
+				}),
+			);
 			return errorJson('This reset link is invalid or has expired. Request a new one.', 400);
 		}
 		await safeAudit({
@@ -50,11 +61,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			entityId: user.id,
 			ipHash,
 		});
+		logInfo(
+			'auth.password_reset_completed',
+			apiLogFields('POST /api/auth/reset-password', requestId, {
+				status: 200,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json({
 			ok: true,
 			message: 'Your password was changed. You have been signed out everywhere — please sign in again.',
 		});
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/auth/reset-password', requestId);
 	}
 };

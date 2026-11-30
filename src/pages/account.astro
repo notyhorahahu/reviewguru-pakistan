@@ -134,6 +134,31 @@ const statusLabel: Record<string, string> = {
 										Pending reviews are only visible to you here — they appear publicly after a moderator approves them.
 									</p>
 								)}
+								{(r.status === 'rejected' || r.status === 'hidden') && (
+									<form class="appeal-form mt-3 space-y-3 rounded-xl bg-cream-soft p-4" data-review-id={r.id}>
+										<p class="text-sm font-semibold text-ink">
+											This review was {r.status} by a moderator. You can appeal the decision — a moderator will look at it again.
+										</p>
+										<div>
+											<label class="text-sm font-semibold text-ink" for={`appeal-reason-${r.id}`}>Why should this decision change?</label>
+											<textarea
+												id={`appeal-reason-${r.id}`}
+												name="reason"
+												rows="3"
+												minlength="10"
+												maxlength="2000"
+												required
+												placeholder="Explain why the review follows the content policy"
+												class="mt-1 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink focus:border-brand focus:outline-none"
+											></textarea>
+										</div>
+										<p class="appeal-error hidden text-sm font-medium text-brand" role="alert"></p>
+										<p class="appeal-ok hidden text-sm font-medium text-ink" role="status"></p>
+										<button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+											Submit appeal
+										</button>
+									</form>
+								)}
 								<div class="mt-3 flex flex-wrap gap-2">
 									<button
 										type="button"
@@ -415,6 +440,41 @@ const statusLabel: Record<string, string> = {
 				toast('Vote removed.', 'success');
 			} catch (err) {
 				toast(err instanceof Error ? err.message : 'Could not remove this vote.', 'error');
+			}
+		});
+	});
+
+	// Appeal a rejected/hidden review (POST /api/reviews/[id]/appeal).
+	document.querySelectorAll('.appeal-form').forEach((form) => {
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const id = form.getAttribute('data-review-id');
+			const errEl = form.querySelector('.appeal-error');
+			const okEl = form.querySelector('.appeal-ok');
+			if (errEl) errEl.classList.add('hidden');
+			if (okEl) okEl.classList.add('hidden');
+			try {
+				const res = await fetch(`/api/reviews/${id}/appeal`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({
+						reason: form.querySelector('[name="reason"]').value.trim(),
+					}),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not submit your appeal.');
+				if (okEl) {
+					okEl.textContent = out.message || 'Appeal submitted — a moderator will review it.';
+					okEl.classList.remove('hidden');
+				}
+				form.querySelector('button[type="submit"]')?.setAttribute('disabled', '');
+				toast('Appeal submitted.', 'success');
+			} catch (err) {
+				if (errEl) {
+					errEl.textContent = err instanceof Error ? err.message : 'Could not submit your appeal.';
+					errEl.classList.remove('hidden');
+				}
+				toast(err instanceof Error ? err.message : 'Could not submit your appeal.', 'error');
 			}
 		});
 	});

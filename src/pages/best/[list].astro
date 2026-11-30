@@ -128,6 +128,7 @@ const faq = hasRanked
 						src={cover}
 						alt=""
 						class="h-56 w-full bg-pill object-cover sm:h-72" decoding="async"
+						fetchpriority="high"
 					/>
 				)}
 				<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
@@ -319,6 +320,29 @@ const faq = hasRanked
 									})),
 								})}
 							/>
+							{/* ItemList: the ranked businesses on this list.
+							    Positions + names + URLs only — NO ratings and NO
+							    Review markup (Google does not allow self-serving
+							    Review structured data; see docs/seo-notes.md). */}
+							{hasRanked && (
+								<script
+									type="application/ld+json"
+									set:html={jsonLd({
+										'@context': 'https://schema.org',
+										'@type': 'ItemList',
+										name: title,
+										itemListElement: ranked.map((b, i) => ({
+											'@type': 'ListItem',
+											position: i + 1,
+											url: new URL(
+												`/biz/${b.slug}`,
+												Astro.site ?? 'https://reviewguru-pakistan.vercel.app',
+											).href,
+											name: b.name,
+										})),
+									})}
+								/>
+							)}
 
 							<!-- Related top lists -->
 							{(relatedSameCategory.length > 0 || relatedSameCity.length > 0) && (

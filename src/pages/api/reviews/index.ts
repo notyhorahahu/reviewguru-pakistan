@@ -20,6 +20,8 @@ import {
 	readJsonBody,
 	safeAudit,
 } from '../../../lib/api-helpers';
+import { apiLogFields, getRequestId } from '../../../lib/api-helpers';
+import { logInfo, logWarn } from '../../../lib/logger';
 import { apiLimiter } from '../../../lib/rate-limit';
 import {
 	validateReviewBody,
@@ -27,7 +29,8 @@ import {
 	validateSlug,
 } from '../../../lib/validation';
 
-export const POST: APIRoute = async ({ request, cookies }) => {
+export const POST: APIRoute = async ({ request, cookies, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const ipHash = clientIpHash(request);
 		const limit = apiLimiter.check(`api:reviews:${ipHash ?? 'unknown'}`);
@@ -67,6 +70,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			[businessSlug, user.id],
 		);
 		if (existing.rows.length > 0) {
+			logWarn(
+				'review.create_duplicate',
+				apiLogFields('POST /api/reviews', requestId, {
+					status: 409,
+					businessSlug,
+					userId: user.id,
+				}),
+			);
 			return errorJson(
 				'You have already reviewed this business. Edit your existing review instead.',
 				409,
@@ -96,6 +107,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			details: { businessSlug, rating },
 			ipHash,
 		});
+		logInfo(
+			'review.created',
+			apiLogFields('POST /api/reviews', requestId, {
+				status: 201,
+				reviewId,
+				businessSlug,
+				rating,
+				userId: user.id,
+				ipHash,
+			}),
+		);
 		return json(
 			{
 				ok: true,
@@ -105,11 +127,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			201,
 		);
 	} catch (err) {
-		return handleApiError(err);
+		return handleApiError(err, 'POST /api/reviews', requestId);
 	}
 };
 
-export const GET: APIRoute = async ({ request, url }) => {
+export const GET: APIRoute = async ({ request, url, locals }) => {
+	const requestId = getRequestId(locals);
 	try {
 		const businessSlug = url.searchParams.get('businessSlug') ?? '';
 		const status = url.searchParams.get('status') ?? 'approved';
@@ -167,7 +190,11 @@ export const GET: APIRoute = async ({ request, url }) => {
 		if (isDbNotReadyError(err)) {
 			return json({ ok: true, reviews: [], page: 1, pageSize: 20 });
 		}
-		console.error('[api/reviews] GET failed', err);
+		logWarn(
+			'api_error',
+			apiLogFields('GET /api/reviews', requestId, { status: 500 }),
+			err,
+		);
 		return errorJson('Could not load reviews. Please try again.', 500);
 	}
 };

@@ -1,0 +1,234 @@
+---
+// Admin — businesses. Moderator+ only, server-side. Paginated 50/page,
+// search by name/slug, filter by category/city. Shows each business's
+// review count and cover-image status, and whether moderation has
+// hidden it. Hide/unhide POSTs to /api/admin/businesses/[slug]/visibility
+// and is audit-logged; hiding writes a business_status row (never a
+// column change, never a delete), and hidden businesses return 404 on
+// the public site.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import Pagination from '../../components/Pagination.astro';
+import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
+import { isAdminNotReadyError } from '../../lib/moderation';
+import { query } from '../../lib/db';
+import { validatePagination } from '../../lib/validation';
+import { pageFromUrl, pageLink, paginate } from '../../lib/site';
+import { CATEGORIES, CITIES } from '../../data/taxonomy';
+
+const csrfToken = getOrSetCsrfToken(Astro.cookies);
+const user = await getCurrentUserSafe(Astro.cookies);
+if (!user) {
+	return Astro.redirect('/admin/login?next=/admin/businesses', 302);
+}
+const forbidden = user.role !== 'moderator' && user.role !== 'admin';
+if (forbidden) {
+	Astro.response.status = 403;
+}
+
+const search = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const category = (Astro.url.searchParams.get('category') ?? '').trim();
+const city = (Astro.url.searchParams.get('city') ?? '').trim();
+const pagination = validatePagination(Astro.url.searchParams.get('page'), 50, 50);
+const pageNum = pagination.page;
+const perPage = 50;
+const offset = (pageNum - 1) * perPage;
+
+interface AdminBusinessRow {
+	slug: string;
+	name: string;
+	category: string;
+	city: string;
+	city_name: string;
+	cover_image: string | null;
+	review_count: string;
+	visibility: string | null;
+}
+
+let rows: AdminBusinessRow[] = [];
+let total = 0;
+let notReady = false;
+if (!forbidden) {
+	try {
+		const like = '%' + search.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_') + '%';
+		const conditions: string[] = [];
+		const params: unknown[] = [];
+		if (search) {
+			params.push(like);
+			conditions.push('(b.name ILIKE $' + String(params.length) + ' OR b.slug ILIKE $' + String(params.length) + ')');
+		}
+		if (category) {
+			params.push(category);
+			conditions.push('b.category = $' + String(params.length));
+		}
+		if (city) {
+			params.push(city);
+			conditions.push('b.city = $' + String(params.length));
+		}
+		const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '';
+		const countRes = await query<{ n: string }>(
+			'SELECT COUNT(*) AS n FROM businesses b ' + where,
+			params,
+		);
+		total = Number(countRes.rows[0]?.n ?? 0);
+		const listParams: unknown[] = [...params, perPage, offset];
+		const listSql =
+			'SELECT b.slug, b.name, b.category, b.city, b.city_name, b.cover_image, ' +
+			'(SELECT COUNT(*) FROM reviews r WHERE r.business_slug = b.slug) AS review_count, ' +
+			'(SELECT bs.status FROM business_status bs WHERE bs.business_slug = b.slug) AS visibility ' +
+			'FROM businesses b ' + where +
+			' ORDER BY b.name ASC LIMIT $' + String(params.length + 1) +
+			' OFFSET $' + String(params.length + 2);
+		const listRes = await query<AdminBusinessRow>(listSql, listParams);
+		rows = listRes.rows;
+	} catch (err) {
+		if (isAdminNotReadyError(err)) notReady = true;
+		else throw err;
+	}
+}
+
+const page = paginate(rows, pageNum, perPage);
+page.total = total;
+page.totalPages = Math.max(1, Math.ceil(total / perPage));
+---
+
+<BaseLayout title="Admin — businesses" description="ReviewGuru Pakistan admin: list businesses, hide or unhide listings.">
+	{user && !forbidden && <AdminNav current="businesses" userName={user.displayName} userRole={user.role} />}
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		{
+			forbidden ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Not allowed</h1>
+					<p class="mt-3 max-w-xl text-[15px] leading-relaxed text-body">
+						You are signed in as {user.displayName} ({user.role}), and this account
+						does not have admin access.
+					</p>
+				</div>
+			) : notReady ? (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Businesses</h1>
+					<p class="mt-3 max-w-xl rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+						Admin is being set up — the database tables have not been applied yet,
+						so no businesses can be listed. Apply migrations 004, 005 and 006 in
+						the Neon SQL Editor first.
+					</p>
+				</div>
+			) : (
+				<div>
+					<h1 class="text-3xl font-extrabold tracking-tight text-ink">Businesses ({total.toLocaleString()})</h1>
+					<form action="/admin/businesses" method="get" class="mt-6 flex max-w-3xl flex-col gap-2 sm:flex-row sm:flex-wrap">
+						<label for="q" class="sr-only">Search businesses</label>
+						<input
+							id="q"
+							name="q"
+							type="search"
+							value={search}
+							placeholder="Search by name or slug"
+							maxlength="100"
+							class="h-12 min-w-0 flex-1 rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+						<label for="category" class="sr-only">Category</label>
+						<select id="category" name="category" class="h-12 rounded-xl border border-line bg-white px-3 text-[15px] text-ink focus:border-brand focus:outline-none">
+							<option value="">All categories</option>
+							{CATEGORIES.map((c) => (
+								<option value={c.slug} selected={c.slug === category}>{c.name}</option>
+							))}
+						</select>
+						<label for="city" class="sr-only">City</label>
+						<select id="city" name="city" class="h-12 rounded-xl border border-line bg-white px-3 text-[15px] text-ink focus:border-brand focus:outline-none">
+							<option value="">All cities</option>
+							{CITIES.map((c) => (
+								<option value={c.slug} selected={c.slug === city}>{c.name}</option>
+							))}
+						</select>
+						<button type="submit" class="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-5 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark">
+							Filter
+						</button>
+					</form>
+
+					{rows.length === 0 ? (
+						<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+							No businesses found for these filters.
+						</p>
+					) : (
+						<ul class="mt-6 space-y-4">
+							{rows.map((row) => (
+								<li class="rounded-2xl border border-line bg-white p-5">
+									<div class="flex flex-wrap items-start justify-between gap-3">
+										<div class="min-w-0">
+											<p class="break-words font-bold text-ink">
+												<a href={`/biz/${row.slug}`} class="hover:text-brand hover:underline">{row.name}</a>
+											</p>
+											<p class="mt-0.5 break-all text-sm text-meta">{row.slug}</p>
+											<p class="mt-1 text-sm text-body">
+												{row.category} · {row.city_name} · {row.review_count} {Number(row.review_count) === 1 ? 'review' : 'reviews'}
+												{' · '}
+												{row.cover_image ? 'Has a cover photo' : 'No cover photo'}
+												{row.visibility === 'hidden' && (
+													<span class="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-800">Hidden</span>
+												)}
+											</p>
+										</div>
+										<button
+											type="button"
+											class="toggle-visibility inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand"
+											data-slug={row.slug}
+											data-name={row.name}
+											data-hidden={String(row.visibility === 'hidden')}
+										>
+											{row.visibility === 'hidden' ? 'Unhide' : 'Hide'}
+										</button>
+									</div>
+								</li>
+							))}
+						</ul>
+					)}
+					{page.totalPages > 1 && (
+						<div class="mt-6">
+							<Pagination page={page} url={Astro.url} link={pageLink} />
+						</div>
+					)}
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>
+
+<script define:vars={{ csrfToken }}>
+	const headers = { 'content-type': 'application/json', 'x-csrf-token': csrfToken };
+	const toast = (m, t) => window.rgToast?.(m, t);
+	document.querySelectorAll('.toggle-visibility').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const slug = btn.getAttribute('data-slug');
+			const name = btn.getAttribute('data-name');
+			const hidden = btn.getAttribute('data-hidden') === 'true';
+			const next = hidden ? 'visible' : 'hidden';
+			let reason = '';
+			if (next === 'hidden') {
+				if (!window.confirm(`Hide “${name}” from the public site? Its page will return 404 and it will disappear from lists.`)) return;
+				reason = window.prompt('Why is this business being hidden? (recorded in the audit log)', '') ?? '';
+				if (!reason.trim()) {
+					toast('A reason is required to hide a business.', 'error');
+					return;
+				}
+			} else if (!window.confirm(`Unhide “${name}” so it appears publicly again?`)) {
+				return;
+			}
+			try {
+				const res = await fetch(`/api/admin/businesses/${encodeURIComponent(slug)}/visibility`, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify({ status: next, reason, confirm: true }),
+				});
+				const out = await res.json();
+				if (!res.ok || !out.ok) throw new Error(out.error || 'Could not change visibility.');
+				toast(next === 'hidden' ? 'Business hidden.' : 'Business visible again.', 'success');
+				window.location.reload();
+			} catch (err) {
+				toast(err instanceof Error ? err.message : 'Could not change visibility.', 'error');
+			}
+		});
+	});
+</script>
