@@ -1,0 +1,91 @@
+---
+// How ReviewGuru Pakistan ranks businesses — the honest methodology.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+	title="How it works — our ranking methodology"
+	description="How ReviewGuru Pakistan ranks businesses: Bayesian-weighted averages, a minimum of 3 reviews for best-of lists, and real public listings only."
+>
+	<div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+			How it works
+		</h1>
+		<p class="mt-4 text-lg leading-relaxed text-body">
+			ReviewGuru Pakistan ranks businesses by what real visitors actually experienced —
+			not by who pays us. This page explains exactly how the rankings work, where the
+			reviews come from, and what businesses can and cannot do about them.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">How the ranking is calculated</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			Each business has a star rating, which is the plain average of its reviews. But the
+			rankings on our best-of lists do not use that average on its own. A business with a
+			single 5-star review should not outrank a business with two hundred 4.5-star
+			reviews, so we use a Bayesian-weighted average: the star rating is combined with
+			the number of reviews, pulling scores toward the overall average until a business
+			has enough reviews to stand on its own. In practice, that means a high rank needs
+			both good reviews and enough of them.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Minimum 3 reviews for best-of lists</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			A business appears on a best-of list only once it has at least 3 reviews. Below
+			that, a single enthusiastic (or unhappy) visitor would move the ranking too much.
+			Businesses with fewer than 3 reviews still have their own page and their reviews
+			are still shown — they simply are not ranked against the rest yet.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Where reviews come from</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			Reviews on this site come from two sources, and every review is tagged with its
+			source so you can tell them apart:
+		</p>
+		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
+			<li>
+				<strong class="font-semibold text-ink">Written on ReviewGuru Pakistan</strong> —
+				reviews submitted directly on this site by visitors.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">Imported from Google Maps</strong> —
+				public reviews originally posted on Google Maps. These are rewritten for
+				clarity, keeping the original star rating, the sentiment, and the names and
+				places mentioned. Nothing is added that the original reviewer did not say.
+			</li>
+		</ul>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">How businesses are added</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			We list real, publicly known businesses only — restaurants, hotels, cafés, clinics,
+			shops and services that actually exist in Pakistan. Details such as the address,
+			phone number and website are taken from public sources and are only shown when
+			they have been published. We do not invent businesses, addresses, phone numbers or
+			websites to fill a category or a city. Listings start with Lahore, Karachi and
+			Islamabad and grow from there.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">Businesses cannot edit or delete reviews</h2>
+		<p class="mt-3 leading-relaxed text-body">
+			A business can never edit, hide or delete honest feedback about itself — not by
+			asking us, and not by paying us. Listings are free, and there is no paid placement
+			in the rankings. A business can ask for a factual correction (for example, a wrong
+			address or a phone number that has changed) or claim its listing to keep its
+			details up to date; see our <a href="/contact" class="font-medium text-brand underline underline-offset-2">contact page</a>.
+			Reviews themselves are only removed if they break our
+			<a href="/content-policy" class="font-medium text-brand underline underline-offset-2">content policy</a>
+			— for example, if they are fake, or were not based on a real personal experience.
+		</p>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">What we do not do</h2>
+		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
+			<li>We do not sell rankings, badges or review placement.</li>
+			<li>We do not write reviews ourselves or on a business's behalf.</li>
+			<li>We do not publish a review we know to be fake.</li>
+			<li>We do not promise that every listed business has been visited by our team.</li>
+		</ul>
+
+		<p class="mt-10 border-t border-line pt-6 text-sm text-meta">
+			Last updated: 30 November 2026.
+		</p>
+	</div>
+</BaseLayout>

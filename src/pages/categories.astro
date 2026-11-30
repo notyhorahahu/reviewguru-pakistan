@@ -1,0 +1,149 @@
+---
+// All categories — full taxonomy. Subcategory pills link to the launch
+// city page that has the most listings in that category (never to a
+// 404); a category with no listings yet shows its subcategories as
+// plain text. Server-rendered so counts stay real as the seed grows.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CategoryIcon from '../components/CategoryIcon.astro';
+import { getBusinesses, getProfessionals } from '../lib/content';
+import { CATEGORIES, CITIES, DOCTOR_SPECIALTIES } from '../data/taxonomy';
+
+const businesses = await getBusinesses();
+
+// Best launch-city page per category: the launch city with the most
+// listings in that category (null when the category has no listings).
+function bestCityLink(categorySlug: string): string | null {
+	const counts = new Map<string, number>();
+	for (const b of businesses) {
+		if (b.category !== categorySlug) continue;
+		counts.set(b.city, (counts.get(b.city) ?? 0) + 1);
+	}
+	let best: string | null = null;
+	let bestCount = 0;
+	for (const city of CITIES.filter((c) => c.launch)) {
+		const n = counts.get(city.slug) ?? 0;
+		if (n > bestCount) {
+			bestCount = n;
+			best = city.slug;
+		}
+	}
+	return best ? `/${categorySlug}/${best}` : null;
+}
+
+const counts = new Map<string, number>();
+for (const b of businesses) {
+	counts.set(b.category, (counts.get(b.category) ?? 0) + 1);
+}
+
+// Doctor specialties that actually have doctors listed (real counts).
+const doctors = await getProfessionals('doctor');
+const specialtyCounts = new Map<string, number>();
+for (const d of doctors) {
+	specialtyCounts.set(d.specialty, (specialtyCounts.get(d.specialty) ?? 0) + 1);
+}
+---
+
+<BaseLayout
+	title="All categories"
+	description="Browse every category on ReviewGuru Pakistan — restaurants, hotels, cafés, clinics, shops, services and more, in every city."
+>
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		<nav aria-label="Breadcrumb" class="text-sm text-meta">
+			<a href="/" class="hover:text-brand">Home</a>
+			<span aria-hidden="true"> / </span>
+			<span class="text-body" aria-current="page">Categories</span>
+		</nav>
+
+		<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+			All categories
+		</h1>
+		<p class="mt-2 max-w-2xl text-body">
+			Every kind of business we list across Pakistan. Pick a category to see its
+			listings in your city.
+		</p>
+
+		<div class="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+			{
+				CATEGORIES.map((cat) => {
+					const count = counts.get(cat.slug) ?? 0;
+					const link = bestCityLink(cat.slug);
+					return (
+						<article class="rounded-2xl border border-line bg-white p-6">
+							<div class="flex items-start justify-between gap-3">
+								<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
+									<CategoryIcon icon={cat.icon} size={26} />
+								</span>
+								<span class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body">
+									{count === 0
+										? 'No listings yet'
+										: `${count} ${count === 1 ? 'listing' : 'listings'}`}
+								</span>
+							</div>
+							{link ? (
+								<a href={link}>
+									<h2 class="mt-4 text-lg font-bold text-ink hover:text-brand">
+										{cat.name}
+									</h2>
+								</a>
+							) : (
+								<h2 class="mt-4 text-lg font-bold text-ink">{cat.name}</h2>
+							)}
+							{cat.subcategories.length > 0 && (
+								<div class="mt-3 flex flex-wrap gap-1.5">
+									{cat.subcategories.map((sub) =>
+										link ? (
+											<a
+												href={link}
+												class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body transition-colors hover:bg-cream-soft hover:text-brand"
+											>
+												{sub}
+											</a>
+										) : (
+											<span class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-meta">
+												{sub}
+											</span>
+										),
+									)}
+								</div>
+							)}
+						</article>
+					);
+				})
+			}
+		</div>
+
+		<!-- Find a Specialist Doctor -->
+		<section class="mt-12 rounded-2xl border border-line bg-cream p-6 sm:p-8">
+			<h2 class="text-2xl font-extrabold tracking-tight text-ink">
+				Find a Specialist Doctor
+			</h2>
+			<p class="mt-1 text-body">
+				Browse doctors by specialty. Specialties with doctors listed show a real count;
+				others will appear as doctors are added.
+			</p>
+			<div class="mt-5 flex flex-wrap gap-2">
+				{
+					DOCTOR_SPECIALTIES.map((spec) => {
+						const n = specialtyCounts.get(spec) ?? 0;
+						return (
+							<a
+								href={`/doctors?specialty=${encodeURIComponent(spec)}`}
+								class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+							>
+								{spec}
+								{n > 0 && <span class="ml-1 text-meta">({n})</span>}
+							</a>
+						);
+					})
+				}
+			</div>
+			<p class="mt-5">
+				<a href="/doctors" class="text-sm font-semibold text-brand hover:underline">
+					Browse all doctors →
+				</a>
+			</p>
+		</section>
+	</div>
+</BaseLayout>

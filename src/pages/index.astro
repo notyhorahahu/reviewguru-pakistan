@@ -1,16 +1,339 @@
 ---
+// ReviewGuru Pakistan — homepage. All numbers come from getStats() /
+// content.ts at request time (prerender = false), so the counts grow
+// automatically as the seed grows. No ReviewGuru.lk numbers anywhere.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BusinessCard from '../components/BusinessCard.astro';
+import CategoryIcon from '../components/CategoryIcon.astro';
+import StarRating from '../components/StarRating.astro';
+import {
+	getBusinesses,
+	getNewlyAdded,
+	getStats,
+	getTopRated,
+} from '../lib/content';
+import { CATEGORIES, CITIES, categoryBySlug, cityBySlug } from '../data/taxonomy';
+import { categoryCover, formatDate, getBestListSummaries } from '../lib/site';
+
+const stats = await getStats();
+const [allBusinesses, topLahore, newlyAdded, bestLists] = await Promise.all([
+	getBusinesses(),
+	getTopRated('lahore', 6),
+	getNewlyAdded(8),
+	getBestListSummaries(),
+]);
+
+// Businesses per category (real counts, for the tiles).
+const perCategory = new Map<string, number>();
+for (const b of allBusinesses) {
+	perCategory.set(b.category, (perCategory.get(b.category) ?? 0) + 1);
+}
+const tileCategories = CATEGORIES.slice(0, 10);
+
+const launchCities = CITIES.filter((c) => c.launch);
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<BaseLayout
+	title="Find the best in Pakistan"
+	description="Read honest reviews of restaurants, hotels, cafés, clinics, shops and services across Pakistan — ranked by real reviews, not ads."
+>
+	<!-- Hero -->
+	<section class="bg-cream">
+		<div class="mx-auto max-w-[1220px] px-4 py-14 sm:px-6 sm:py-20">
+			<h1
+				class="mx-auto max-w-3xl text-center text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-5xl"
+			>
+				Find the <span class="text-brand">best</span> in Pakistan.
+			</h1>
+			<p class="mx-auto mt-4 max-w-xl text-center text-lg leading-relaxed text-body">
+				Honest reviews of restaurants, hotels, cafés, clinics, shops and services —
+				ranked by what real visitors said, not by who paid.
+			</p>
+
+			<form
+				action="/search"
+				method="get"
+				role="search"
+				class="mx-auto mt-8 flex max-w-2xl flex-col gap-2 rounded-3xl bg-white p-2 shadow-lg sm:flex-row sm:rounded-full"
+			>
+				<label for="hero-q" class="sr-only">What are you looking for?</label>
+				<input
+					id="hero-q"
+					type="search"
+					name="q"
+					placeholder="Restaurants, hotels, doctors…"
+					autocomplete="off"
+					class="h-12 flex-1 rounded-full px-5 text-[15px] text-ink placeholder:text-meta focus:outline-none"
+				/>
+				<label for="hero-city" class="sr-only">City</label>
+				<input
+					id="hero-city"
+					type="text"
+					name="city"
+					value="Lahore"
+					list="hero-cities"
+					autocomplete="off"
+					class="h-12 w-full rounded-full border-t border-line px-5 text-[15px] text-ink placeholder:text-meta focus:outline-none sm:w-44 sm:border-l sm:border-t-0"
+				/>
+				<datalist id="hero-cities">
+					{CITIES.map((c) => <option value={c.name} />)}
+				</datalist>
+				<button
+					type="submit"
+					class="h-12 shrink-0 rounded-full bg-brand px-7 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark"
+				>
+					Search
+				</button>
+			</form>
+
+			<!-- Real stats strip -->
+			<div class="mx-auto mt-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-10 gap-y-3 text-center">
+				<div>
+					<p class="text-2xl font-extrabold text-ink">{stats.totalBusinesses.toLocaleString('en-US')}</p>
+					<p class="text-sm text-meta">businesses listed</p>
+				</div>
+				<div>
+					<p class="text-2xl font-extrabold text-ink">{stats.totalReviews.toLocaleString('en-US')}</p>
+					<p class="text-sm text-meta">reviews</p>
+				</div>
+				<div>
+					<p class="text-2xl font-extrabold text-ink">{stats.totalCities}</p>
+					<p class="text-sm text-meta">cities covered</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Professional directories teaser -->
+	<section class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6">
+		<h2 class="text-2xl font-extrabold tracking-tight text-ink">Find a professional</h2>
+		<p class="mt-1 text-body">
+			Doctors, lawyers and tutors, listed the same honest way as every business.
+		</p>
+		<div class="mt-6 grid gap-4 sm:grid-cols-3">
+			<a
+				href="/doctors"
+				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+			>
+				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
+					<CategoryIcon icon="stethoscope" size={26} />
+				</span>
+				<h3 class="mt-4 text-lg font-bold text-ink">Doctors</h3>
+				<p class="mt-1 text-sm leading-relaxed text-body">
+					Find doctors by specialty and city — cardiologists, dermatologists, surgeons and more.
+				</p>
+				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse doctors →</span>
+			</a>
+			<a
+				href="/lawyers"
+				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+			>
+				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
+					<CategoryIcon icon="scale" size={26} />
+				</span>
+				<h3 class="mt-4 text-lg font-bold text-ink">Lawyers</h3>
+				<p class="mt-1 text-sm leading-relaxed text-body">
+					Find lawyers by practice area — corporate, family, criminal, property and more.
+				</p>
+				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse lawyers →</span>
+			</a>
+			<a
+				href="/tutors"
+				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+			>
+				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
+					<CategoryIcon icon="graduation-cap" size={26} />
+				</span>
+				<h3 class="mt-4 text-lg font-bold text-ink">Tutors</h3>
+				<p class="mt-1 text-sm leading-relaxed text-body">
+					Find tutors by subject — mathematics, physics, English, computer science and more.
+				</p>
+				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse tutors →</span>
+			</a>
+		</div>
+	</section>
+
+	<!-- Browse categories -->
+	<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
+		<div class="flex items-end justify-between gap-4">
+			<h2 class="text-2xl font-extrabold tracking-tight text-ink">Browse categories</h2>
+			<a href="/categories" class="shrink-0 text-sm font-semibold text-brand hover:underline">
+				View all →
+			</a>
+		</div>
+		<div class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+			{
+				tileCategories.map((cat) => {
+					const count = perCategory.get(cat.slug) ?? 0;
+					const firstCity = launchCities[0];
+					return (
+						<a
+							href={`/${cat.slug}/${firstCity.slug}`}
+							class="rounded-2xl border border-line bg-white p-5 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+						>
+							<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-cream-soft">
+								<CategoryIcon icon={cat.icon} size={24} />
+							</span>
+							<h3 class="mt-3 font-bold text-ink">{cat.name}</h3>
+							<p class="mt-0.5 text-sm text-meta">
+								{count === 0
+									? 'No listings yet'
+									: `${count} ${count === 1 ? 'listing' : 'listings'}`}
+							</p>
+						</a>
+					);
+				})
+			}
+		</div>
+	</section>
+
+	<!-- Top-rated in Lahore -->
+	<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
+		<div class="flex items-end justify-between gap-4">
+			<div>
+				<h2 class="text-2xl font-extrabold tracking-tight text-ink">Top-rated in Lahore</h2>
+				<p class="mt-1 text-body">
+					Ranked by Bayesian-weighted rating — a high rank needs good reviews and enough of them.
+				</p>
+			</div>
+			<a href="/restaurants/lahore" class="shrink-0 text-sm font-semibold text-brand hover:underline">
+				More in Lahore →
+			</a>
+		</div>
+		{
+			topLahore.length > 0 ? (
+				<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{topLahore.map((b) => <BusinessCard business={b} />)}
+				</div>
+			) : (
+				<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-6 text-body">
+					No business in Lahore has enough reviews to rank yet — the top-rated list
+					appears here as soon as listings collect at least 3 reviews each.{' '}
+					<a href="/browse" class="font-semibold text-brand hover:underline">
+						Browse all Lahore listings →
+					</a>
+				</p>
+			)
+		}
+	</section>
+
+	<!-- Best of Pakistan -->
+	{
+		bestLists.length > 0 && (
+			<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
+				<div class="flex items-end justify-between gap-4">
+					<h2 class="text-2xl font-extrabold tracking-tight text-ink">Best of Pakistan</h2>
+					<a href="/best" class="shrink-0 text-sm font-semibold text-brand hover:underline">
+						All top lists →
+					</a>
+				</div>
+				<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{bestLists.map((list) => {
+						const cat = categoryBySlug(list.category);
+						const city = cityBySlug(list.city);
+						const cover = categoryCover(list.category);
+						return (
+							<a
+								href={`/best/${list.category}-in-${list.city}`}
+								class="group overflow-hidden rounded-2xl border border-line bg-white transition-all hover:-translate-y-0.5 hover:shadow-lg"
+							>
+								{cover ? (
+									<img
+										src={cover}
+										alt=""
+										loading="lazy"
+										class="aspect-[16/7] w-full object-cover"
+									/>
+								) : (
+									<div class="flex aspect-[16/7] w-full items-center justify-center bg-cream-soft">
+										<CategoryIcon icon={cat?.icon ?? 'compass'} size={30} />
+									</div>
+								)}
+								<div class="p-5">
+									<h3 class="text-lg font-bold text-ink group-hover:text-brand">
+										Best {cat?.name ?? list.category} in {city?.name ?? list.city}
+									</h3>
+									<p class="mt-1.5 flex items-center gap-1.5 text-sm text-body">
+										<StarRating rating={list.topRating} size={14} />
+										<span class="font-semibold text-ink">
+											{list.topRating.toFixed(1)}
+										</span>
+										<span class="text-meta">· #1 {list.topName}</span>
+									</p>
+									<p class="mt-2 text-sm text-meta">
+										{list.count} {list.count === 1 ? 'place' : 'places'} ranked
+									</p>
+								</div>
+							</a>
+						);
+					})}
+				</div>
+			</section>
+		)
+	}
+
+	<!-- Newly added -->
+	<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
+		<div class="flex items-end justify-between gap-4">
+			<h2 class="text-2xl font-extrabold tracking-tight text-ink">Newly added</h2>
+			<a href="/browse" class="shrink-0 text-sm font-semibold text-brand hover:underline">
+				Browse every listing A to Z →
+			</a>
+		</div>
+		{
+			newlyAdded.length > 0 ? (
+				<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+					{newlyAdded.map((b) => (
+						<div>
+							<BusinessCard business={b} />
+							<p class="mt-2 px-1 text-xs text-meta">Added {formatDate(b.addedDate)}</p>
+						</div>
+					))}
+				</div>
+			) : (
+				<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-6 text-body">
+					No listings yet.
+				</p>
+			)
+		}
+	</section>
+
+	<!-- Trust strip -->
+	<section class="border-t border-line bg-cream">
+		<div class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6">
+			<h2 class="text-center text-2xl font-extrabold tracking-tight text-ink">
+				Built on honest reviews
+			</h2>
+			<div class="mt-8 grid gap-6 text-center sm:grid-cols-3">
+				<div>
+					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">1</p>
+					<h3 class="mt-3 font-bold text-ink">Find</h3>
+					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
+						Search real businesses in your city and see how they actually rank.
+					</p>
+				</div>
+				<div>
+					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">2</p>
+					<h3 class="mt-3 font-bold text-ink">Review</h3>
+					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
+						Share what you experienced — good or bad — so the next visitor knows.
+					</p>
+				</div>
+				<div>
+					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">3</p>
+					<h3 class="mt-3 font-bold text-ink">Trust</h3>
+					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
+						Rankings are Bayesian-weighted and can never be bought. Every review shows its source.
+					</p>
+				</div>
+			</div>
+			<p class="mt-8 text-center text-sm text-meta">
+				<a href="/methodology" class="font-semibold text-brand hover:underline">How rankings work</a>
+				{' · '}
+				<a href="/about" class="font-semibold text-brand hover:underline">About ReviewGuru Pakistan</a>
+			</p>
+		</div>
+	</section>
+</BaseLayout>

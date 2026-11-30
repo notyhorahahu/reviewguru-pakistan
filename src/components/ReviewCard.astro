@@ -1,0 +1,107 @@
+---
+// ReviewCard — one review on a business page.
+// The "Helpful" button is NOT a live vote in v1: there is no account or
+// voting backend yet. Clicking it increments the count only on the
+// visitor's own device, and the card says so plainly underneath.
+import type { Review } from '../lib/types';
+import StarRating from './StarRating.astro';
+
+interface Props {
+	review: Review;
+	businessName: string;
+}
+
+const { review, businessName } = Astro.props;
+
+function relativeDate(iso: string): string {
+	const d = new Date(`${iso}T00:00:00`);
+	const now = new Date();
+	const days = Math.floor((now.getTime() - d.getTime()) / 86400000);
+	if (Number.isNaN(days) || days < 0) return 'Recently';
+	if (days === 0) return 'Today';
+	if (days === 1) return 'Yesterday';
+	if (days < 30) return `${days} days ago`;
+	const months = Math.floor(days / 30);
+	if (months < 12) return months === 1 ? '1 month ago' : `${months} months ago`;
+	const years = Math.floor(months / 12);
+	return years === 1 ? '1 year ago' : `${years} years ago`;
+}
+
+const rel = relativeDate(review.createdAt);
+const subRatings: Array<{ label: string; value: number }> = [];
+if (review.subRatings?.service !== undefined)
+	subRatings.push({ label: 'Service', value: review.subRatings.service });
+if (review.subRatings?.value !== undefined)
+	subRatings.push({ label: 'Value', value: review.subRatings.value });
+if (review.subRatings?.ambiance !== undefined)
+	subRatings.push({ label: 'Ambiance', value: review.subRatings.ambiance });
+if (review.subRatings?.food !== undefined)
+	subRatings.push({ label: 'Food', value: review.subRatings.food });
+
+const sourceLabel =
+	review.source === 'google-maps'
+		? 'Review from Google Maps'
+		: 'Review on ReviewGuru Pakistan';
+---
+
+<article class="rounded-2xl border border-line bg-white p-5">
+	<div class="flex items-start justify-between gap-4">
+		<div>
+			<p class="font-bold text-ink">{review.reviewerName}</p>
+			<p class="mt-0.5 text-sm text-meta">
+				Reviewed <span class="font-medium text-body">{businessName}</span> ·{' '}
+				<time datetime={review.createdAt} title={review.createdAt}>{rel}</time>
+			</p>
+		</div>
+		<StarRating rating={review.rating} size={15} />
+	</div>
+
+	{review.title && <h3 class="mt-3 font-bold text-ink">{review.title}</h3>}
+	<p class="mt-2 text-[15px] leading-relaxed text-body">{review.body}</p>
+
+	{
+		subRatings.length > 0 && (
+			<dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-sm">
+				{subRatings.map((s) => (
+					<div class="flex items-center gap-2">
+						<dt class="text-meta">{s.label}</dt>
+						<dd class="font-semibold text-ink">{s.value}/5</dd>
+					</div>
+				))}
+			</dl>
+		)
+	}
+
+	<div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+		<div>
+			<button
+				type="button"
+				class="helpful-btn rounded-full border border-line px-3.5 py-1.5 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:opacity-70"
+				data-count={review.helpfulCount}
+			>
+				Helpful (<span class="helpful-count">{review.helpfulCount}</span>)
+			</button>
+			<p class="mt-1.5 text-xs text-meta">
+				Helpful votes are not saved yet — this count only changes on your device.
+			</p>
+		</div>
+		<p class="text-xs text-meta">{sourceLabel}</p>
+	</div>
+</article>
+
+<script>
+	// One-time guard: the component can appear many times on a page.
+	if (!(window as unknown as { __rgHelpfulBound?: boolean }).__rgHelpfulBound) {
+		(window as unknown as { __rgHelpfulBound: boolean }).__rgHelpfulBound = true;
+		document.addEventListener('click', (event) => {
+			const btn = (event.target as HTMLElement).closest('.helpful-btn');
+			if (!btn || btn.hasAttribute('disabled')) return;
+			const countEl = btn.querySelector('.helpful-count');
+			if (!countEl) return;
+			const next = Number(countEl.textContent ?? '0') + 1;
+			countEl.textContent = String(next);
+			btn.setAttribute('disabled', '');
+			btn.setAttribute('aria-pressed', 'true');
+		});
+	}
+</script>

@@ -1,0 +1,42 @@
+---
+// RatingBars — the 5★–1★ review distribution.
+interface Props {
+	starCounts: Record<1 | 2 | 3 | 4 | 5, number>;
+	reviewCount: number;
+}
+
+const { starCounts, reviewCount } = Astro.props;
+const rows = [5, 4, 3, 2, 1] as const;
+---
+
+<div class="space-y-2" role="img" aria-label={`Review distribution across ${reviewCount} reviews`}>
+	{
+		rows.map((stars) => {
+			const count = starCounts[stars] ?? 0;
+			const pct = reviewCount > 0 ? (count / reviewCount) * 100 : 0;
+			return (
+				<div class="flex items-center gap-3 text-sm">
+					<span class="flex w-7 shrink-0 items-center gap-0.5 font-medium text-body">
+						{stars}
+						<svg
+							width="12"
+							height="12"
+							viewBox="0 0 24 24"
+							fill="#f59e0b"
+							aria-hidden="true"
+						>
+							<path d="M12 2l2.9 6.26 6.6 1.04-4.75 4.4L18 20.5 12 17l-6 3.5 1.25-6.8L2.5 9.3l6.6-1.04L12 2z" />
+						</svg>
+					</span>
+					<span class="h-2 flex-1 overflow-hidden rounded-full bg-pill">
+						<span
+							class="block h-full rounded-full bg-star"
+							style={`width:${pct.toFixed(1)}%`}
+						/>
+					</span>
+					<span class="w-6 shrink-0 text-right text-meta">{count}</span>
+				</div>
+			);
+		})
+	}
+</div>

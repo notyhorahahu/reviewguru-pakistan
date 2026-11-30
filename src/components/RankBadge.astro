@@ -1,0 +1,15 @@
+---
+// RankBadge — solid orange circle with a white rank number.
+interface Props {
+	rank: number;
+}
+
+const { rank } = Astro.props;
+---
+
+<span
+	class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-base font-bold text-white"
+	aria-label={`Ranked number ${rank}`}
+>
+	{rank}
+</span>

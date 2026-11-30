@@ -1,0 +1,186 @@
+---
+// Search results — reads ?q= (and ?city= from the homepage search).
+// Server-rendered, paginated 50 per page. Empty query shows browse /
+// category links; no results shows an honest empty state.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BusinessCard from '../components/BusinessCard.astro';
+import Pagination from '../components/Pagination.astro';
+import { getBusinesses, searchBusinesses } from '../lib/content';
+import { CITIES, cityBySlug } from '../data/taxonomy';
+import {
+	attachAggregates,
+	getReviewAggregates,
+	pageFromUrl,
+	pageLink,
+	paginate,
+} from '../lib/site';
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const cityParam = (Astro.url.searchParams.get('city') ?? '').trim();
+const cityObj = cityParam
+	? CITIES.find(
+			(c) =>
+				c.slug === cityParam.toLowerCase() ||
+				c.name.toLowerCase() === cityParam.toLowerCase(),
+		)
+	: undefined;
+
+let results = q ? await searchBusinesses(q) : [];
+// Homepage search passes a city: keep only matches in that city.
+if (cityObj) {
+	results = results.filter((b) => b.city === cityObj.slug);
+}
+// A bare city search (no query, city given) lists that city's businesses.
+if (!q && cityObj) {
+	results = (await getBusinesses()).filter((b) => b.city === cityObj.slug);
+}
+
+const aggregates = await getReviewAggregates();
+const page = paginate(attachAggregates(results, aggregates), pageFromUrl(Astro.url));
+const heading = q
+	? `Results for “${q}”${cityObj ? ` in ${cityObj.name}` : ''}`
+	: cityObj
+		? `Businesses in ${cityObj.name}`
+		: 'Search';
+---
+
+<BaseLayout
+	title={q ? `Search: ${q} | ReviewGuru Pakistan` : 'Search | ReviewGuru Pakistan'}
+	description={
+		q
+			? `${page.total} ${page.total === 1 ? 'result' : 'results'} for “${q}” on ReviewGuru Pakistan.`
+			: 'Search restaurants, hotels, cafés and businesses across Pakistan.'
+	}
+>
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{heading}</h1>
+
+		<form action="/search" method="get" role="search" class="mt-6 flex max-w-2xl flex-col gap-2 sm:flex-row">
+			<label for="search-q" class="sr-only">Search businesses</label>
+			<input
+				id="search-q"
+				type="search"
+				name="q"
+				value={q}
+				placeholder="Restaurants, hotels, doctors…"
+				autocomplete="off"
+				class="h-12 flex-1 rounded-full border border-line bg-white px-5 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+			/>
+			<label for="search-city" class="sr-only">City</label>
+			<input
+				id="search-city"
+				type="text"
+				name="city"
+				value={cityObj?.name ?? cityParam}
+				list="search-cities"
+				placeholder="City"
+				autocomplete="off"
+				class="h-12 w-full rounded-full border border-line bg-white px-5 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none sm:w-44"
+			/>
+			<datalist id="search-cities">
+				{CITIES.map((c) => <option value={c.name} />)}
+			</datalist>
+			<button
+				type="submit"
+				class="h-12 shrink-0 rounded-full bg-brand px-7 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark"
+			>
+				Search
+			</button>
+		</form>
+
+		{
+			!q && !cityObj ? (
+				<div class="mt-10">
+					<p class="max-w-xl text-body">
+						Type something above to search every listing — by name, category or city.
+						Or start browsing:
+					</p>
+					<div class="mt-6 grid gap-4 sm:grid-cols-3">
+						<a
+							href="/categories"
+							class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+						>
+							<h2 class="text-lg font-bold text-ink">Browse categories</h2>
+							<p class="mt-1 text-sm text-body">
+								Restaurants, hotels, cafés, clinics, shops and more.
+							</p>
+						</a>
+						<a
+							href="/browse"
+							class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+						>
+							<h2 class="text-lg font-bold text-ink">A to Z directory</h2>
+							<p class="mt-1 text-sm text-body">Every listing, alphabetically.</p>
+						</a>
+						<a
+							href="/best"
+							class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+						>
+							<h2 class="text-lg font-bold text-ink">Best of Pakistan</h2>
+							<p class="mt-1 text-sm text-body">The top-ranked places in every city.</p>
+						</a>
+					</div>
+					<h2 class="mt-10 text-lg font-bold text-ink">Browse by city</h2>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{CITIES.filter((c) => c.launch).map((c) => (
+							<a
+								href={`/search?city=${encodeURIComponent(c.name)}`}
+								class="rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+							>
+								{c.name}
+							</a>
+						))}
+					</div>
+				</div>
+			) : page.total === 0 ? (
+				<div class="mt-10 rounded-2xl border border-line bg-cream-soft p-8 text-center">
+					<h2 class="text-xl font-bold text-ink">No results found</h2>
+					<p class="mx-auto mt-2 max-w-md text-body">
+						Nothing matches {q ? `“${q}”` : 'that'}{' '}
+						{cityObj ? `in ${cityObj.name}` : ''} yet. Check the spelling, try a
+						simpler word (like “restaurant” or “hotel”), or browse the full directory.
+					</p>
+					<p class="mt-5">
+						<a
+							href="/browse"
+							class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						>
+							Browse all listings →
+						</a>
+					</p>
+				</div>
+			) : (
+				<div>
+					<p class="mt-6 text-body">
+						{page.total} {page.total === 1 ? 'result' : 'results'}
+						{q ? (
+							<>
+								{' '}
+								for <strong class="font-semibold text-ink">“{q}”</strong>
+							</>
+						) : null}
+						{cityObj ? (
+							<>
+								{' '}
+								in <strong class="font-semibold text-ink">{cityObj.name}</strong>
+							</>
+						) : null}
+					</p>
+					<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{page.items.map((b) => (
+							<BusinessCard business={b} />
+						))}
+					</div>
+					<Pagination
+						page={page.page}
+						totalPages={page.totalPages}
+						total={page.total}
+						href={(p) => pageLink(Astro.url, p)}
+					/>
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>

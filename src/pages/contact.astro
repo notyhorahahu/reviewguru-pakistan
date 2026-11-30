@@ -1,0 +1,60 @@
+---
+// Contact — mailto only, labelled as a placeholder, no promise of reply,
+// no fake address/phone. The site does not run a monitored inbox yet.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+	title="Contact"
+	description="Contact ReviewGuru Pakistan about listings, corrections, claims, and content reports."
+>
+	<div class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+		<h1 class="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Contact</h1>
+		<p class="mt-4 text-lg leading-relaxed text-body">
+			For listing enquiries, factual corrections, claiming a listing, or reporting a
+			review that breaks our content policy, email us:
+		</p>
+
+		<p class="mt-6">
+			<a
+				href="mailto:hello@reviewguru-pakistan.vercel.app"
+				class="font-semibold text-brand underline underline-offset-2"
+			>
+				hello@reviewguru-pakistan.vercel.app
+			</a>
+		</p>
+
+		<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-sm leading-relaxed text-body">
+			<p>
+				<strong class="font-semibold text-ink">Please note:</strong> this email
+				address is a placeholder for now — the site does not run a monitored inbox
+				yet, so we cannot promise a reply or a reply time. We read messages as the
+				site grows and will say here when a monitored inbox is in place.
+			</p>
+		</div>
+
+		<h2 class="mt-10 text-xl font-bold text-ink">What to include in your message</h2>
+		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
+			<li>
+				<strong class="font-semibold text-ink">A listing correction or claim:</strong>
+				the business name, its page on this site, and what needs changing — or proof
+				that you own or manage the business.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">A new listing:</strong> the business
+				name, city, address and a public source (website or social page) where the
+				details can be verified.
+			</li>
+			<li>
+				<strong class="font-semibold text-ink">A content report:</strong> a link to
+				the review and which rule in our
+				<a href="/content-policy" class="font-medium text-brand underline underline-offset-2">content policy</a>
+				it breaks.
+			</li>
+		</ul>
+
+		<p class="mt-10 border-t border-line pt-6 text-sm text-meta">
+			Last updated: 30 November 2026.
+		</p>
+	</div>
+</BaseLayout>

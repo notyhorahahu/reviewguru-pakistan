@@ -1,0 +1,51 @@
+---
+// StarRating — 5 gold stars, accurate fractional fill.
+// A 4.5 renders 4 full stars + 1 half star: a gold row clipped to
+// rating/5 of the width sits over a stone-grey row of the same stars.
+interface Props {
+	rating: number;
+	size?: number;
+}
+
+const { rating, size = 16 } = Astro.props;
+const pct = Math.max(0, Math.min(100, (rating / 5) * 100));
+const starPath =
+	'M12 2l2.9 6.26 6.6 1.04-4.75 4.4L18 20.5 12 17l-6 3.5 1.25-6.8L2.5 9.3l6.6-1.04L12 2z';
+const stars = [0, 1, 2, 3, 4];
+---
+
+<span
+	class="relative inline-flex shrink-0 align-middle"
+	style={`width:${size * 5}px;height:${size}px`}
+	role="img"
+	aria-label={`Rated ${rating} out of 5`}
+>
+	<span class="absolute inset-0 flex" aria-hidden="true">
+		{
+			stars.map(() => (
+				<svg width={size} height={size} viewBox="0 0 24 24" fill="#e7e5e4">
+					<path d={starPath} />
+				</svg>
+			))
+		}
+	</span>
+	<span
+		class="absolute inset-0 flex overflow-hidden"
+		style={`width:${pct}%`}
+		aria-hidden="true"
+	>
+		{
+			stars.map(() => (
+				<svg
+					width={size}
+					height={size}
+					viewBox="0 0 24 24"
+					fill="#f59e0b"
+					class="shrink-0"
+				>
+					<path d={starPath} />
+				</svg>
+			))
+		}
+	</span>
+</span>

@@ -1,0 +1,97 @@
+---
+// Pagination — prev / next + numbered pages. Server-rendered (?page=N);
+// the links keep the page's other query params (see pageLink in site.ts).
+interface Props {
+	page: number;
+	totalPages: number;
+	total: number;
+	/** href for page N (already includes preserved query params). */
+	href: (page: number) => string;
+}
+
+const { page, totalPages, total, href } = Astro.props;
+if (totalPages <= 1) {
+	// Still show the count so a one-page list states its size honestly.
+}
+const start = (page - 1) * 50 + 1;
+const end = Math.min(page * 50, total);
+
+// Numbered window: current page ±2, clamped to 1..totalPages.
+const pages: number[] = [];
+const from = Math.max(1, page - 2);
+const to = Math.min(totalPages, page + 2);
+for (let p = from; p <= to; p++) pages.push(p);
+---
+
+{
+	totalPages > 1 ? (
+		<nav
+			class="mt-8 flex flex-wrap items-center justify-center gap-1.5"
+			aria-label="Pagination"
+		>
+			{page > 1 ? (
+				<a
+					href={href(page - 1)}
+					class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+				>
+					← Previous
+				</a>
+			) : (
+				<span class="cursor-not-allowed rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
+					← Previous
+				</span>
+			)}
+			{from > 1 && (
+				<>
+					<a
+						href={href(1)}
+						class="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+					>
+						1
+					</a>
+					{from > 2 && <span class="px-1 text-sm text-meta">…</span>}
+				</>
+			)}
+			{pages.map((p) => (
+				<a
+					href={href(p)}
+					aria-current={p === page ? 'page' : undefined}
+					class={
+						p === page
+							? 'flex h-10 w-10 items-center justify-center rounded-full bg-brand text-sm font-bold text-white'
+							: 'flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand'
+					}
+				>
+					{p}
+				</a>
+			))}
+			{to < totalPages && (
+				<>
+					{to < totalPages - 1 && <span class="px-1 text-sm text-meta">…</span>}
+					<a
+						href={href(totalPages)}
+						class="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+					>
+						{totalPages}
+					</a>
+				</>
+			)}
+			{page < totalPages ? (
+				<a
+					href={href(page + 1)}
+					class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+				>
+					Next →
+				</a>
+			) : (
+				<span class="cursor-not-allowed rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
+					Next →
+				</span>
+			)}
+		</nav>
+	) : null
+}
+<p class="mt-4 text-center text-sm text-meta">
+	Showing {total === 0 ? 0 : start}–{end} of {total} {total === 1 ? 'result' : 'results'}
+	{totalPages > 1 && ` · Page ${page} of ${totalPages}`}
+</p>

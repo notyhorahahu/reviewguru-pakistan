@@ -1,0 +1,91 @@
+---
+// A–Z browse — every business grouped by first letter, each linking to
+// its /biz page, with counts. Paginated 50 per page (the list will grow
+// to tens of thousands — never rendered whole). Also the target of the
+// header "Write a review" button: pick a business, then review it.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Pagination from '../components/Pagination.astro';
+import { getBusinesses } from '../lib/content';
+import {
+	pageFromUrl,
+	pageLink,
+	paginate,
+} from '../lib/site';
+import { getStats } from '../lib/content';
+
+const stats = await getStats();
+const all = await getBusinesses();
+const sorted = [...all].sort((a, b) => a.name.localeCompare(b.name));
+const page = paginate(sorted, pageFromUrl(Astro.url));
+
+// Letter headings for the letters present on this page.
+const pageLetters: Array<{ letter: string; items: typeof sorted }> = [];
+for (const b of page.items) {
+	const letter = (b.name.trim()[0] ?? '#').toUpperCase();
+	const group = pageLetters.find((g) => g.letter === letter);
+	if (group) group.items.push(b);
+	else pageLetters.push({ letter, items: [b] });
+}
+---
+
+<BaseLayout
+	title="Browse every listing A to Z"
+	description={`Browse all ${stats.totalBusinesses} businesses listed on ReviewGuru Pakistan, alphabetically — pick one to read its reviews or write your own.`}
+>
+	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+		<nav aria-label="Breadcrumb" class="text-sm text-meta">
+			<a href="/" class="hover:text-brand">Home</a>
+			<span aria-hidden="true"> / </span>
+			<span class="text-body" aria-current="page">Browse A to Z</span>
+		</nav>
+
+		<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+			Browse every listing A to Z
+		</h1>
+		<p class="mt-2 max-w-2xl text-body">
+			{stats.totalBusinesses} {stats.totalBusinesses === 1 ? 'business' : 'businesses'} listed.
+			Pick one to read its reviews — or to write your own.
+		</p>
+
+		{
+			stats.totalBusinesses === 0 ? (
+				<p class="mt-8 rounded-2xl border border-line bg-cream-soft p-6 text-body">
+					No listings yet — check back soon.
+				</p>
+			) : (
+				<div class="mt-8">
+					{pageLetters.map((group) => (
+						<section class="mb-8">
+							<h2 class="border-b border-line pb-2 text-2xl font-extrabold text-ink">
+								{group.letter}
+							</h2>
+							<ul class="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+								{group.items.map((b) => (
+									<li>
+										<a
+											href={`/biz/${b.slug}`}
+											class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 transition-colors hover:bg-cream-soft"
+										>
+											<span class="font-semibold text-ink">{b.name}</span>
+											<span class="text-sm text-meta">
+												{b.cityName} · {b.category}
+											</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						</section>
+					))}
+					<Pagination
+						page={page.page}
+						totalPages={page.totalPages}
+						total={page.total}
+						href={(p) => pageLink(Astro.url, p)}
+					/>
+				</div>
+			)
+		}
+	</div>
+</BaseLayout>

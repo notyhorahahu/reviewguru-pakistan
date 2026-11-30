@@ -1,0 +1,40 @@
+---
+// Doctors directory. Server-rendered; ?specialty= and ?city= filter the
+// grid, ?page=N paginates (50 per page). No per-professional reviews
+// exist in the data, so no "most reviewed" claim is made anywhere.
+export const prerender = false;
+
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ProfessionalDirectory from '../components/ProfessionalDirectory.astro';
+import { DOCTOR_SPECIALTIES } from '../data/taxonomy';
+import { loadProfessionalDirectory } from '../lib/site';
+
+const data = await loadProfessionalDirectory('doctor', Astro.url);
+const total = data.total;
+---
+
+<BaseLayout
+	title="Doctors in Pakistan"
+	description={`Find doctors in Pakistan by specialty and city — ${total} doctors listed. Cardiologists, dermatologists, surgeons and more, with their hospitals and cities.`}
+>
+	<ProfessionalDirectory
+		eyebrow="Professional directory"
+		title="Doctors in Pakistan"
+		subtitle="Find a doctor by specialty and city. Each listing shows the doctor's specialty, hospital and city — from real public listings."
+		typeLabel="Doctor"
+		typeLabelPlural="Doctors"
+		filterLabel="Specialty"
+		filterParam="specialty"
+		filterOptions={DOCTOR_SPECIALTIES}
+		activeFilter={data.activeFilter}
+		activeCity={data.activeCity}
+		professionals={data.professionals}
+		page={data.page}
+		totalPages={data.totalPages}
+		total={data.total}
+		cityGroups={data.cityGroups}
+		specialtyCounts={data.specialtyCounts}
+		institutionBiz={data.institutionBiz}
+		url={Astro.url}
+	/>
+</BaseLayout>

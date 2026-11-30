@@ -1,0 +1,380 @@
+---
+// Best {Category} in {City} — ranked list (Bayesian, min 3 reviews).
+// Server-rendered (prerender = false): the combos are bounded, but the
+// seed grows in batches, so the list is computed at request time.
+// A combo with zero qualifying businesses renders an honest empty
+// state — no ranked list, no fake stats — and is never linked to.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import RankBadge from '../../components/RankBadge.astro';
+import StarRating from '../../components/StarRating.astro';
+import CategoryIcon from '../../components/CategoryIcon.astro';
+import { getBestOf } from '../../lib/content';
+import { CATEGORIES, categoryBySlug, cityBySlug } from '../../data/taxonomy';
+import { categoryCover, getBestListSummaries, jsonLd } from '../../lib/site';
+
+const { list } = Astro.params;
+const match = (list ?? '').match(/^(.+)-in-([a-z0-9-]+)$/);
+const category = match ? categoryBySlug(match[1]) : undefined;
+const city = match ? cityBySlug(match[2]) : undefined;
+
+// Unknown category/city slugs are a real 404, not an empty list.
+if (!category || !city) {
+	Astro.response.status = 404;
+}
+
+const ranked = category && city ? await getBestOf(category.slug, city.slug, 15) : [];
+const hasRanked = ranked.length > 0;
+const totalReviews = ranked.reduce((t, b) => t + b.reviewCount, 0);
+const meanRating = hasRanked
+	? ranked.reduce((t, b) => t + b.averageRating, 0) / ranked.length
+	: 0;
+const topName = hasRanked ? ranked[0].name : '';
+const cover = category ? categoryCover(category.slug) : null;
+
+// Related top lists that actually exist (same category, other cities,
+// plus other categories in this city).
+const summaries = await getBestListSummaries();
+const related = summaries.filter(
+	(s) => !(s.category === category?.slug && s.city === city?.slug),
+);
+const relatedSameCategory = related.filter((s) => s.category === category?.slug);
+const relatedSameCity = related.filter((s) => s.city === city?.slug);
+
+// Honest editorial intros — one template per category, filled with the
+// real city/category names. No invented neighbourhoods or price ranges.
+const INTROS: Record<string, string> = {
+	restaurants: `The best restaurants in ${city?.name ?? ''}, ranked by what people who actually ate there said. These are the places ${city?.name ?? ''} locals keep going back to — judged on the food, the service and the experience, not on advertising. Every place below has at least three reviews, and the order comes from a Bayesian-weighted rating, so a high rank needs both good reviews and enough of them.`,
+	cafes: `The best cafés in ${city?.name ?? ''}, ranked by real reviews from people who sat down, ordered and stayed a while. Below are the cafés ${city?.name ?? ''} visitors rate highest — judged on the coffee, the food, the space and the service. Every place listed has at least three reviews, and the ranking is Bayesian-weighted, so consistency beats a single great day.`,
+	hotels: `The best hotels in ${city?.name ?? ''}, ranked by real guest reviews. The hotels below are the ones visitors rate highest for their stay — rooms, service, location and value, as experienced by the people who slept there. Every hotel listed has at least three reviews, and the order is Bayesian-weighted, so a high rank needs both good reviews and enough of them.`,
+	'beauty-spa': `The best beauty and spa places in ${city?.name ?? ''}, ranked by real reviews from people who actually booked a treatment. Below are the salons and spas visitors rate highest — judged on the service, the skill and the experience. Every place listed has at least three reviews, and the ranking is Bayesian-weighted.`,
+	shopping: `The best shopping in ${city?.name ?? ''}, ranked by real reviews from people who actually shopped there. Below are the shops and malls visitors rate highest — judged on range, prices, service and the experience. Every place listed has at least three reviews, and the ranking is Bayesian-weighted.`,
+	'health-medical': `The best health and medical places in ${city?.name ?? ''}, ranked by real reviews from people who actually visited. Below are the clinics, hospitals and pharmacies visitors rate highest — judged on care, service and the experience. Every place listed has at least three reviews, and the ranking is Bayesian-weighted.`,
+	education: `The best education places in ${city?.name ?? ''}, ranked by real reviews from people who actually studied or enrolled there. Below are the schools and institutes visitors rate highest. Every place listed has at least three reviews, and the ranking is Bayesian-weighted.`,
+	services: `The best services in ${city?.name ?? ''}, ranked by real reviews from people who actually used them. Below are the service providers visitors rate highest — judged on reliability, quality and the experience. Every place listed has at least three reviews, and the ranking is Bayesian-weighted.`,
+};
+const intro =
+	(category && INTROS[category.slug]) ??
+	`The best ${category?.name ?? ''} in ${city?.name ?? ''}, ranked by real reviews. Every place below has at least three reviews, and the order is Bayesian-weighted, so a high rank needs both good reviews and enough of them.`;
+
+const title = category && city
+	? `Best ${category.name} in ${city.name} · Top ${ranked.length} for 2026`
+	: 'Top list not found';
+const description = category && city
+	? hasRanked
+		? `The ${ranked.length} best ${category.name.toLowerCase()} in ${city.name}, ranked by real reviews. #1 is ${topName} (${ranked[0].averageRating.toFixed(1)}★ from ${ranked[0].reviewCount} reviews).`
+		: `Best ${category.name.toLowerCase()} in ${city.name} — no ${category.name.toLowerCase()} here has enough reviews to rank yet.`
+	: 'This top list does not exist.';
+
+const faq = hasRanked
+	? [
+			{
+				q: `Which are the best ${category!.name.toLowerCase()} in ${city!.name}?`,
+				a: `Based on real reviews, the top-ranked ${category!.name.toLowerCase()} in ${city!.name} right now is ${topName}, rated ${ranked[0].averageRating.toFixed(1)} out of 5 from ${ranked[0].reviewCount} reviews.`,
+			},
+			{
+				q: `Which ${category!.name.toLowerCase()} in ${city!.name} has the most reviews?`,
+				a: (() => {
+					const most = [...ranked].sort((a, b) => b.reviewCount - a.reviewCount)[0];
+					return `${most.name} has the most reviews on this list, with ${most.reviewCount} reviews.`;
+				})(),
+			},
+			{
+				q: `How many ${category!.name.toLowerCase()} are listed in the best ${category!.name.toLowerCase()} in ${city!.name} ranking?`,
+				a: `${ranked.length} ${category!.name.toLowerCase()} in ${city!.name} currently qualify for this ranking. A business needs at least 3 reviews to appear.`,
+			},
+			{
+				q: 'How is this ranking calculated?',
+				a: 'Businesses are ranked by a Bayesian-weighted average rating: each average is pulled toward the overall mean, with the pull weakening as a business collects more reviews. Only businesses with at least 3 reviews qualify. Rankings can never be bought. See our methodology page for the full rules.',
+			},
+			{
+				q: 'Are these reviews verified?',
+				a: 'Every review on this page shows its source: reviews written on ReviewGuru Pakistan are tagged as such, and reviews imported from Google Maps are rewritten for clarity and tagged as from Google Maps. We never invent reviews.',
+			},
+			{
+				q: `What are the best ${category!.name.toLowerCase()} outside ${city!.name}?`,
+				a:
+					relatedSameCategory.length > 0
+						? `We also rank the best ${category!.name.toLowerCase()} in ${relatedSameCategory.map((s) => cityBySlug(s.city)?.name ?? s.city).join(', ')}.`
+						: `We do not have enough reviews to rank ${category!.name.toLowerCase()} in other cities yet.`,
+			},
+		]
+	: [];
+---
+
+<BaseLayout title={title} description={description} ogImage={cover ?? undefined}>
+	{
+		!category || !city ? (
+			<div class="mx-auto max-w-[1220px] px-4 py-16 sm:px-6">
+				<h1 class="text-3xl font-extrabold tracking-tight text-ink">Top list not found</h1>
+				<p class="mt-3 max-w-xl text-body">
+					There is no top list at this address. Check the spelling, or browse the
+					lists that do exist.
+				</p>
+				<p class="mt-6">
+					<a
+						href="/best"
+						class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+					>
+						All top lists →
+					</a>
+				</p>
+			</div>
+		) : (
+			<div>
+				{cover && (
+					<img
+						src={cover}
+						alt=""
+						class="h-56 w-full object-cover sm:h-72"
+					/>
+				)}
+				<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+					<nav aria-label="Breadcrumb" class="text-sm text-meta">
+						<a href="/" class="hover:text-brand">Home</a>
+						<span aria-hidden="true"> / </span>
+						<a href="/best" class="hover:text-brand">Best of Pakistan</a>
+						<span aria-hidden="true"> / </span>
+						<span class="text-body" aria-current="page">
+							Best {category.name} in {city.name}
+						</span>
+					</nav>
+
+					<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+						Best {category.name} in {city.name}
+					</h1>
+					<p class="mt-2 text-sm font-medium text-meta">
+						Top {ranked.length} for 2026 · ReviewGuru Pakistan
+					</p>
+
+					{hasRanked ? (
+						<div>
+							<!-- Stats row (all computed from the real data) -->
+							<dl class="mt-6 flex flex-wrap gap-x-10 gap-y-4 rounded-2xl border border-line bg-cream-soft px-6 py-5">
+								<div>
+									<dt class="text-xs font-semibold uppercase tracking-wide text-meta">Listed</dt>
+									<dd class="mt-1 text-2xl font-extrabold text-ink">{ranked.length}</dd>
+								</div>
+								<div>
+									<dt class="text-xs font-semibold uppercase tracking-wide text-meta">Average rating</dt>
+									<dd class="mt-1 text-2xl font-extrabold text-ink">
+										{meanRating.toFixed(1)}★
+									</dd>
+								</div>
+								<div>
+									<dt class="text-xs font-semibold uppercase tracking-wide text-meta">Reviews counted</dt>
+									<dd class="mt-1 text-2xl font-extrabold text-ink">{totalReviews}</dd>
+								</div>
+								<div>
+									<dt class="text-xs font-semibold uppercase tracking-wide text-meta">Top-rated</dt>
+									<dd class="mt-1 text-2xl font-extrabold text-ink">{topName}</dd>
+								</div>
+							</dl>
+
+							<p class="mt-6 max-w-3xl leading-relaxed text-body">{intro}</p>
+
+							<!-- Ranked list -->
+							<ol class="mt-8 space-y-4">
+								{ranked.map((b, i) => {
+									const cat = categoryBySlug(b.category);
+									const bizCover = b.coverImage ?? categoryCover(b.category);
+									return (
+										<li class="flex gap-4 rounded-2xl border border-line bg-white p-4 sm:p-5">
+											<RankBadge rank={i + 1} />
+											{bizCover ? (
+												<a
+													href={`/biz/${b.slug}`}
+													class="hidden shrink-0 sm:block"
+													aria-label={b.name}
+												>
+													<img
+														src={bizCover}
+														alt=""
+														loading="lazy"
+														class="h-24 w-32 rounded-xl object-cover"
+													/>
+												</a>
+											) : (
+												<span class="hidden h-24 w-32 shrink-0 items-center justify-center rounded-xl bg-cream-soft sm:flex">
+													<CategoryIcon icon={cat?.icon ?? 'compass'} size={28} />
+												</span>
+											)}
+											<div class="min-w-0 flex-1">
+												<a href={`/biz/${b.slug}`}>
+													<h2 class="text-lg font-bold text-ink hover:text-brand">
+														{b.name}
+													</h2>
+												</a>
+												<p class="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+													<StarRating rating={b.averageRating} size={15} />
+													<span class="font-bold text-ink">
+														{b.averageRating.toFixed(1)}
+													</span>
+													<span class="text-meta">({b.reviewCount} reviews)</span>
+													<span class="rounded-full bg-pill px-2.5 py-0.5 text-xs font-medium text-body">
+														{cat?.shortName ?? b.category}
+													</span>
+												</p>
+												<p class="mt-2 flex items-start gap-1.5 text-sm text-meta">
+													<svg
+														width="15"
+														height="15"
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="2"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														class="mt-0.5 shrink-0"
+														aria-hidden="true"
+													>
+														<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+														<circle cx="12" cy="10" r="3"></circle>
+													</svg>
+													<span>
+														{b.cityName} · {b.address}
+													</span>
+												</p>
+												{b.phone && (
+													<p class="mt-3">
+														<a
+															href={`tel:${b.phone.replace(/[^+0-9]/g, '')}`}
+															class="inline-block rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+														>
+															{b.phone}
+														</a>
+													</p>
+												)}
+											</div>
+										</li>
+									);
+								})}
+							</ol>
+
+							<!-- CTA -->
+							<div class="mt-10 rounded-2xl bg-cream p-6 sm:p-8">
+								<h2 class="text-xl font-bold text-ink">Been to one of these?</h2>
+								<p class="mt-1 max-w-xl text-body">
+									Your review is what keeps this list honest. Pick a place above and
+									tell the next visitor what it was really like.
+								</p>
+								<p class="mt-4">
+									<a
+										href="/browse"
+										class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+									>
+										Write a review →
+									</a>
+								</p>
+							</div>
+
+							<!-- Ranking rules + sources -->
+							<div class="mt-10 rounded-2xl border border-line bg-white p-6">
+								<h2 class="text-lg font-bold text-ink">How this list is ranked</h2>
+								<ul class="mt-3 list-disc space-y-1.5 pl-6 text-[15px] leading-relaxed text-body">
+									<li>
+										Ranked by Bayesian-weighted average rating — a high rank needs
+										both good reviews and enough of them.
+									</li>
+									<li>Only businesses with at least 3 reviews qualify for this list.</li>
+									<li>
+										Reviews are native reviews written on ReviewGuru Pakistan and
+										reviews imported from Google Maps, rewritten for clarity and
+										tagged with their source.
+									</li>
+									<li>Rankings can never be bought.</li>
+								</ul>
+								<p class="mt-3 text-[15px] text-body">
+									Full rules: <a href="/methodology" class="font-medium hover:underline">How rankings work</a>
+								</p>
+							</div>
+
+							<!-- FAQ -->
+							<section class="mt-10">
+								<h2 class="text-xl font-bold text-ink">Frequently asked questions</h2>
+								<div class="mt-4 space-y-3">
+									{faq.map((item) => (
+										<details class="rounded-2xl border border-line bg-white px-5 py-4">
+											<summary class="cursor-pointer font-semibold text-ink">
+												{item.q}
+											</summary>
+											<p class="mt-2 leading-relaxed text-body">{item.a}</p>
+										</details>
+									))}
+								</div>
+							</section>
+							<script
+								type="application/ld+json"
+								set:html={jsonLd({
+									'@context': 'https://schema.org',
+									'@type': 'FAQPage',
+									mainEntity: faq.map((item) => ({
+										'@type': 'Question',
+										name: item.q,
+										acceptedAnswer: { '@type': 'Answer', text: item.a },
+									})),
+								})}
+							/>
+
+							<!-- Related top lists -->
+							{(relatedSameCategory.length > 0 || relatedSameCity.length > 0) && (
+								<section class="mt-10">
+									<h2 class="text-xl font-bold text-ink">Related top lists</h2>
+									<div class="mt-4 grid gap-3 sm:grid-cols-2">
+										{relatedSameCategory.map((s) => (
+											<a
+												href={`/best/${s.category}-in-${s.city}`}
+												class="rounded-2xl border border-line bg-white px-5 py-4 font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
+											>
+												Best {categoryBySlug(s.category)?.name} in{' '}
+												{cityBySlug(s.city)?.name} · {s.count} ranked
+											</a>
+										))}
+										{relatedSameCity
+											.filter((s) => s.category !== category.slug)
+											.map((s) => (
+												<a
+													href={`/best/${s.category}-in-${s.city}`}
+													class="rounded-2xl border border-line bg-white px-5 py-4 font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
+												>
+													Best {categoryBySlug(s.category)?.name} in{' '}
+													{cityBySlug(s.city)?.name} · {s.count} ranked
+												</a>
+											))}
+									</div>
+								</section>
+							)}
+						</div>
+					) : (
+						<div>
+							<p class="mt-6 max-w-3xl leading-relaxed text-body">{intro}</p>
+							<div class="mt-8 rounded-2xl border border-line bg-cream-soft p-8 text-center">
+								<h2 class="text-xl font-bold text-ink">Not enough reviews yet</h2>
+								<p class="mx-auto mt-2 max-w-md text-body">
+									No {category.name.toLowerCase()} in {city.name} has 3 reviews yet,
+									so this ranking is empty for now. It will appear here automatically
+									as soon as enough reviews come in.
+								</p>
+								<p class="mt-5 flex flex-wrap justify-center gap-3">
+									<a
+										href={`/${category.slug}/${city.slug}`}
+										class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+									>
+										Browse {category.name} in {city.name} →
+									</a>
+									<a
+										href="/browse"
+										class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+									>
+										Write a review
+									</a>
+								</p>
+							</div>
+						</div>
+					)}
+				</div>
+			</div>
+		)
+	}
+</BaseLayout>

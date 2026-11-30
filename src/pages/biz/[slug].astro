@@ -1,0 +1,507 @@
+---
+// Business page. Server-rendered (prerender = false) — with thousands
+// of listings, static paths would break the build. Every number comes
+// from content.ts; nothing is invented. A 0-review business shows an
+// honest empty state, never a fake 0.0 rating.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BusinessCard from '../../components/BusinessCard.astro';
+import CategoryIcon from '../../components/CategoryIcon.astro';
+import RatingBars from '../../components/RatingBars.astro';
+import ReviewCard from '../../components/ReviewCard.astro';
+import StarRating from '../../components/StarRating.astro';
+import { getBestOf, getBusinessBySlug, getBusinessesByCategoryCity } from '../../lib/content';
+import { categoryBySlug } from '../../data/taxonomy';
+import {
+	getReviewAggregates,
+	jsonLd,
+	mapsUrl,
+	sortByBayesian,
+} from '../../lib/site';
+import { bayesianScore } from '../../lib/ranking';
+import type { BusinessWithReviews } from '../../lib/types';
+
+const { slug } = Astro.params;
+const business = slug ? await getBusinessBySlug(slug) : null;
+
+if (!business) {
+	Astro.response.status = 404;
+}
+
+const cat = business ? categoryBySlug(business.category) : undefined;
+
+// Winner pill ONLY if this business actually ranks #1 in its
+// category×city best-of list.
+let rank: number | null = null;
+let rankedTotal = 0;
+if (business) {
+	const ranked = await getBestOf(business.category, business.city, 15);
+	rankedTotal = ranked.length;
+	const idx = ranked.findIndex((b) => b.slug === business.slug);
+	rank = idx >= 0 ? idx + 1 : null;
+}
+const isWinner = rank === 1;
+const hasReviews = (business?.reviewCount ?? 0) > 0;
+
+// Reviews, newest first.
+const reviews = business
+	? [...business.reviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+	: [];
+
+// "More {category} in {City}" — same category + city, excluding this
+// business, top 3 by Bayesian score.
+let more: BusinessWithReviews[] = [];
+if (business) {
+	const siblings = await getBusinessesByCategoryCity(business.category, business.city);
+	const aggregates = await getReviewAggregates();
+	more = sortByBayesian(
+		siblings.filter((b) => b.slug !== business.slug),
+		aggregates,
+	)
+		.slice(0, 3)
+		.map((b) => {
+			const agg = aggregates.bySlug.get(b.slug);
+			return {
+				...b,
+				reviews: [],
+				averageRating: agg?.avg ?? 0,
+				reviewCount: agg?.count ?? 0,
+				bayesianScore: agg
+					? bayesianScore(agg.avg, agg.count, aggregates.globalMean)
+					: aggregates.globalMean,
+				starCounts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+			};
+		});
+}
+
+// FAQ — only questions answerable from the real listing data.
+const faq: Array<{ q: string; a: string }> = [];
+if (business) {
+	faq.push({
+		q: `Where is ${business.name} located?`,
+		a: `${business.name} is located at ${business.address}, ${business.cityName}.`,
+	});
+	if (business.phone) {
+		faq.push({
+			q: `What is the phone number for ${business.name}?`,
+			a: `The phone number listed for ${business.name} is ${business.phone}.`,
+		});
+	}
+	if (hasReviews) {
+		faq.push({
+			q: `Is ${business.name} any good?`,
+			a: `Based on ${business.reviewCount} ${business.reviewCount === 1 ? 'review' : 'reviews'}, ${business.name} is rated ${business.averageRating.toFixed(1)} out of 5 on ReviewGuru Pakistan. Read the reviews on this page to see what visitors actually experienced.`,
+		});
+	}
+	faq.push({
+		q: `What kind of place is ${business.name}?`,
+		a: `${business.name} is listed under ${cat?.name ?? business.category}${business.subcategory ? ` (${business.subcategory})` : ''} in ${business.cityName}.`,
+	});
+	faq.push({
+		q: `How do I write a review for ${business.name}?`,
+		a: `Open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. Your draft is saved on your device, and you will be asked to sign in with Google only when you post.`,
+	});
+}
+
+const title = business
+	? `${business.name} · ${business.cityName}`
+	: 'Business not found';
+const description = business
+	? hasReviews
+		? `${business.name} in ${business.cityName} — rated ${business.averageRating.toFixed(1)} out of 5 from ${business.reviewCount} reviews. ${business.description}`
+		: `${business.name} in ${business.cityName} — ${business.description} No reviews yet.`
+	: 'This business listing does not exist.';
+---
+
+<BaseLayout title={title} description={description}>
+	{
+		!business ? (
+			<div class="mx-auto max-w-[1220px] px-4 py-16 sm:px-6">
+				<h1 class="text-3xl font-extrabold tracking-tight text-ink">Listing not found</h1>
+				<p class="mt-3 max-w-xl text-body">
+					There is no business at this address. It may have been removed, or the link
+					may be wrong.
+				</p>
+				<p class="mt-6">
+					<a
+						href="/browse"
+						class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+					>
+						Browse all listings →
+					</a>
+				</p>
+			</div>
+		) : (
+			<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
+				<nav aria-label="Breadcrumb" class="text-sm text-meta">
+					<a href="/" class="hover:text-brand">Home</a>
+					<span aria-hidden="true"> / </span>
+					<a href={`/${business.category}/${business.city}`} class="hover:text-brand">
+						{cat?.name ?? business.category} in {business.cityName}
+					</a>
+					<span aria-hidden="true"> / </span>
+					<span class="text-body" aria-current="page">{business.name}</span>
+				</nav>
+
+				<!-- Cover: placeholder behaviour (coverImage is null for all
+				     seed businesses — no photo is invented). -->
+				<div class="mt-6 flex aspect-[16/6] w-full flex-col items-center justify-center gap-3 rounded-2xl bg-cream-soft sm:aspect-[16/4]">
+					<span class="flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-sm">
+						<CategoryIcon icon={cat?.icon ?? 'compass'} size={32} />
+					</span>
+					<span class="text-sm font-medium text-meta">{cat?.name ?? business.category}</span>
+				</div>
+
+				<!-- Header -->
+				<div class="mt-6 flex flex-wrap items-start justify-between gap-4">
+					<div class="min-w-0">
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="rounded-full bg-pill px-3 py-1 text-xs font-semibold text-body">
+								{cat?.name ?? business.category}
+								{business.subcategory ? ` · ${business.subcategory}` : ''}
+							</span>
+							{isWinner && (
+								<span class="rounded-full bg-cream-soft px-3 py-1 text-xs font-bold text-brand">
+									★ #1 Best {cat?.name ?? ''} in {business.cityName}
+								</span>
+							)}
+						</div>
+						<h1 class="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+							{business.name}
+						</h1>
+						{hasReviews ? (
+							<p class="mt-2 flex flex-wrap items-center gap-2 text-[15px]">
+								<StarRating rating={business.averageRating} size={18} />
+								<span class="font-bold text-ink">{business.averageRating.toFixed(1)}</span>
+								<span class="text-meta">
+									({business.reviewCount} {business.reviewCount === 1 ? 'review' : 'reviews'})
+								</span>
+							</p>
+						) : (
+							<p class="mt-2 text-[15px] font-medium text-meta">
+								No reviews yet — be the first to review
+							</p>
+						)}
+						<p class="mt-2 flex items-start gap-1.5 text-[15px] text-body">
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								class="mt-0.5 shrink-0"
+								aria-hidden="true"
+							>
+								<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+								<circle cx="12" cy="10" r="3"></circle>
+							</svg>
+							<span>
+								{business.address}, {business.cityName}
+							</span>
+						</p>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						<a
+							href={`/write-review/${business.slug}`}
+							class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						>
+							Write a review
+						</a>
+						<a
+							href={mapsUrl(business.name, business.address)}
+							target="_blank"
+							rel="noopener noreferrer"
+							class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+						>
+							Get directions
+						</a>
+						{business.website && (
+							<a
+								href={business.website}
+								target="_blank"
+								rel="noopener noreferrer"
+								class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+							>
+								Visit website
+							</a>
+						)}
+					</div>
+				</div>
+
+				<div class="mt-8 grid gap-8 lg:grid-cols-[1fr_320px]">
+					<!-- Left column -->
+					<div class="min-w-0">
+						<!-- About -->
+						<section class="rounded-2xl border border-line bg-white p-6">
+							<h2 class="text-xl font-bold text-ink">About {business.name}</h2>
+							<p class="mt-3 leading-relaxed text-body">{business.description}</p>
+							{business.priceRange && (
+								<p class="mt-3 text-sm text-body">
+									<span class="font-semibold text-ink">Price range:</span>{' '}
+									{business.priceRange}
+								</p>
+							)}
+						</section>
+
+						{/* Full-ranking strip — only when this business is ranked */}
+						{rank !== null && (
+							<section class="mt-6 rounded-2xl border border-line bg-cream-soft p-5">
+								<p class="text-[15px] text-body">
+									<span class="font-bold text-ink">
+										Ranked #{rank} of {rankedTotal}
+									</span>{' '}
+									among the best {cat?.name.toLowerCase() ?? business.category} in{' '}
+									{business.cityName} — see the full ranking.
+								</p>
+								<p class="mt-3">
+									<a
+										href={`/best/${business.category}-in-${business.city}`}
+										class="text-sm font-semibold text-brand hover:underline"
+									>
+										See the full ranking →
+									</a>
+								</p>
+							</section>
+						)}
+
+						<!-- Rating summary -->
+						<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+							<h2 class="text-xl font-bold text-ink">Rating summary</h2>
+							{hasReviews ? (
+								<div class="mt-4 flex flex-wrap items-start gap-8">
+									<div class="text-center">
+										<p class="text-5xl font-extrabold text-ink">
+											{business.averageRating.toFixed(1)}
+										</p>
+										<div class="mt-2">
+											<StarRating rating={business.averageRating} size={18} />
+										</div>
+										<p class="mt-2 text-sm text-meta">
+											Based on {business.reviewCount}{' '}
+											{business.reviewCount === 1 ? 'review' : 'reviews'}
+										</p>
+									</div>
+									<div class="min-w-[220px] flex-1">
+										<RatingBars
+											starCounts={business.starCounts}
+											reviewCount={business.reviewCount}
+										/>
+									</div>
+								</div>
+							) : (
+								<div class="mt-4">
+									<p class="text-lg font-bold text-ink">No reviews yet — be the first</p>
+									<p class="mt-1 max-w-lg text-body">
+										Nobody has reviewed {business.name} on ReviewGuru Pakistan yet.
+										If you have been here, your review will be the first one other
+										people see.
+									</p>
+								</div>
+							)}
+						</section>
+
+						<!-- Reviews -->
+						<section class="mt-8">
+							<h2 class="text-xl font-bold text-ink">
+								Reviews {hasReviews ? `(${business.reviewCount})` : ''}
+							</h2>
+							{hasReviews ? (
+								<div class="mt-4 space-y-4">
+									{reviews.map((r) => (
+										<ReviewCard review={r} businessName={business.name} />
+									))}
+								</div>
+							) : (
+								<div class="mt-4 rounded-2xl border border-line bg-cream-soft p-6 text-center">
+									<p class="font-bold text-ink">No reviews yet</p>
+									<p class="mx-auto mt-1 max-w-md text-body">
+										Be the first to share what {business.name} is really like.
+									</p>
+									<p class="mt-4">
+										<a
+											href={`/write-review/${business.slug}`}
+											class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+										>
+											Write the first review →
+										</a>
+									</p>
+								</div>
+							)}
+
+							<!-- Rate box -->
+							<div class="mt-6 rounded-2xl bg-cream p-6 text-center">
+								<p class="text-lg font-bold text-ink">
+									Visited {business.name}? Rate your experience
+								</p>
+								<div class="mt-3 flex justify-center">
+									<StarRating rating={5} size={26} />
+								</div>
+								<p class="mt-1 text-sm text-meta">
+									Tap below — it takes less than a minute.
+								</p>
+								<p class="mt-4">
+									<a
+										href={`/write-review/${business.slug}`}
+										class="inline-block rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+									>
+										Write a review
+									</a>
+								</p>
+							</div>
+						</section>
+					</div>
+
+					<!-- Right sidebar -->
+					<aside class="space-y-6">
+						<section class="rounded-2xl border border-line bg-white p-6">
+							<h2 class="text-xs font-bold uppercase tracking-wider text-meta">
+								At a glance
+							</h2>
+							<dl class="mt-4 space-y-4 text-[15px]">
+								<div>
+									<dt class="font-semibold text-ink">Address</dt>
+									<dd class="mt-0.5 leading-relaxed text-body">
+										{business.address}, {business.cityName}
+									</dd>
+								</div>
+								{business.phone && (
+									<div>
+										<dt class="font-semibold text-ink">Phone</dt>
+										<dd class="mt-0.5">
+											<a
+												href={`tel:${business.phone.replace(/[^+0-9]/g, '')}`}
+												class="font-medium hover:underline"
+											>
+												{business.phone}
+											</a>
+										</dd>
+									</div>
+								)}
+								{business.website && (
+									<div>
+										<dt class="font-semibold text-ink">Website</dt>
+										<dd class="mt-0.5 break-all">
+											<a
+												href={business.website}
+												target="_blank"
+												rel="noopener noreferrer"
+												class="font-medium hover:underline"
+											>
+												{business.website}
+											</a>
+										</dd>
+									</div>
+								)}
+								<div>
+									<dt class="font-semibold text-ink">Category</dt>
+									<dd class="mt-0.5 text-body">
+										{cat?.name ?? business.category}
+										{business.subcategory ? ` · ${business.subcategory}` : ''}
+									</dd>
+								</div>
+							</dl>
+							{rank !== null && (
+								<p class="mt-5 border-t border-line pt-4 text-sm text-body">
+									Ranked{' '}
+									<a
+										href={`/best/${business.category}-in-${business.city}`}
+										class="font-semibold hover:underline"
+									>
+										#{rank} of {rankedTotal} best {cat?.name.toLowerCase() ?? ''} in{' '}
+										{business.cityName}
+									</a>
+								</p>
+							)}
+						</section>
+
+						<section class="rounded-2xl bg-cream p-6">
+							<h2 class="text-lg font-bold text-ink">Are you the owner?</h2>
+							<p class="mt-1 text-sm leading-relaxed text-body">
+								Claim this business to keep its details up to date. Claims are handled
+								by email for now — there is no claim backend yet.
+							</p>
+							<p class="mt-4">
+								<a
+									href="/contact"
+									class="inline-block rounded-full bg-cta-navy px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+								>
+									Claim this business
+								</a>
+							</p>
+						</section>
+					</aside>
+				</div>
+
+				<!-- FAQ -->
+				<section class="mt-12 max-w-3xl">
+					<h2 class="text-2xl font-bold text-ink">
+						Frequently asked questions about {business.name}
+					</h2>
+					<div class="mt-4 space-y-3">
+						{faq.map((item) => (
+							<details class="rounded-2xl border border-line bg-white px-5 py-4">
+								<summary class="cursor-pointer font-semibold text-ink">{item.q}</summary>
+								<p class="mt-2 leading-relaxed text-body">{item.a}</p>
+							</details>
+						))}
+					</div>
+				</section>
+				<script
+					type="application/ld+json"
+					set:html={jsonLd({
+						'@context': 'https://schema.org',
+						'@type': 'FAQPage',
+						mainEntity: faq.map((item) => ({
+							'@type': 'Question',
+							name: item.q,
+							acceptedAnswer: { '@type': 'Answer', text: item.a },
+						})),
+					})}
+				/>
+				{
+					hasReviews && (
+						<script
+							type="application/ld+json"
+							set:html={jsonLd({
+								'@context': 'https://schema.org',
+								'@type': 'LocalBusiness',
+								name: business.name,
+								address: {
+									'@type': 'PostalAddress',
+									streetAddress: business.address,
+									addressLocality: business.cityName,
+									addressCountry: 'PK',
+								},
+								...(business.phone ? { telephone: business.phone } : {}),
+								...(business.website ? { url: business.website } : {}),
+								aggregateRating: {
+									'@type': 'AggregateRating',
+									ratingValue: Number(business.averageRating.toFixed(1)),
+									reviewCount: business.reviewCount,
+								},
+							})}
+						/>
+					)
+				}
+
+				<!-- More in this category + city -->
+				{more.length > 0 && (
+					<section class="mt-12">
+						<h2 class="text-2xl font-bold text-ink">
+							More {cat?.name ?? business.category} in {business.cityName}
+						</h2>
+						<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+							{more.map((b) => (
+								<BusinessCard business={b} />
+							))}
+						</div>
+					</section>
+				)}
+			</div>
+		)
+	}
+</BaseLayout>

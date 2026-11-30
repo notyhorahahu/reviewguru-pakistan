@@ -1,0 +1,346 @@
+---
+// Write a review. Server-rendered (prerender = false).
+// HONEST v1 BEHAVIOUR: there is no Google OAuth and no review backend
+// yet, so this form never pretends to post. On submit the draft is
+// saved to localStorage on the visitor's own device and a clear message
+// says so — Google sign-in at posting is coming soon and the draft will
+// be waiting. Star rating, character counter and the 40-character
+// minimum are all enforced client-side.
+export const prerender = false;
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBusinessBySlug } from '../../lib/content';
+
+const { slug } = Astro.params;
+const business = slug ? await getBusinessBySlug(slug) : null;
+
+if (!business) {
+	Astro.response.status = 404;
+}
+---
+
+<BaseLayout
+	title={business ? `Write a review for ${business.name}` : 'Write a review'}
+	description={
+		business
+			? `Share your experience at ${business.name} in ${business.cityName}. Your draft is saved on this device; Google sign-in at posting is coming soon.`
+			: 'Write a review on ReviewGuru Pakistan.'
+	}
+>
+	{
+		!business ? (
+			<div class="mx-auto max-w-[1220px] px-4 py-16 sm:px-6">
+				<h1 class="text-3xl font-extrabold tracking-tight text-ink">Listing not found</h1>
+				<p class="mt-3 max-w-xl text-body">
+					There is no business at this address to review. Pick a listing from the
+					directory instead.
+				</p>
+				<p class="mt-6">
+					<a
+						href="/browse"
+						class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+					>
+						Browse all listings →
+					</a>
+				</p>
+			</div>
+		) : (
+			<div class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+				<nav aria-label="Breadcrumb" class="text-sm text-meta">
+					<a href="/" class="hover:text-brand">Home</a>
+					<span aria-hidden="true"> / </span>
+					<a href={`/biz/${business.slug}`} class="hover:text-brand">
+						{business.name}
+					</a>
+					<span aria-hidden="true"> / </span>
+					<span class="text-body" aria-current="page">Write a review</span>
+				</nav>
+
+				<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink">
+					Write a review for {business.name}
+				</h1>
+				<p class="mt-2 text-body">
+					{business.address}, {business.cityName}
+				</p>
+				<p class="mt-4 rounded-2xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body">
+					Write your review now — we&rsquo;ll ask you to sign in (one tap with Google)
+					only when you post, and your draft will be waiting.
+				</p>
+
+				<form id="review-form" class="mt-6 space-y-6" novalidate>
+					<!-- Overall rating -->
+					<fieldset>
+						<legend class="text-sm font-semibold text-ink">
+							Overall rating <span class="text-brand" aria-hidden="true">*</span>
+						</legend>
+						<div
+							id="star-picker"
+							class="mt-2 flex items-center gap-1"
+							role="radiogroup"
+							aria-label="Overall rating, 1 to 5 stars"
+						>
+							{[1, 2, 3, 4, 5].map((n) => (
+								<button
+									type="button"
+									class="star-btn rounded-md p-1 transition-transform hover:scale-110 focus:outline-none"
+									data-value={n}
+									role="radio"
+									aria-checked="false"
+									aria-label={`${n} star${n > 1 ? 's' : ''}`}
+								>
+									<svg
+										width="34"
+										height="34"
+										viewBox="0 0 24 24"
+										fill="#e7e5e4"
+										aria-hidden="true"
+									>
+										<path d="M12 2l2.9 6.26 6.6 1.04-4.75 4.4L18 20.5 12 17l-6 3.5 1.25-6.8L2.5 9.3l6.6-1.04L12 2z" />
+									</svg>
+								</button>
+							))}
+							<span id="rating-label" class="ml-2 text-sm text-meta">
+								Tap a star to rate
+							</span>
+						</div>
+						<p id="rating-error" class="mt-1.5 hidden text-sm font-medium text-brand" role="alert">
+							Please pick a star rating first.
+						</p>
+					</fieldset>
+
+					<!-- Title -->
+					<div>
+						<label for="review-title" class="text-sm font-semibold text-ink">
+							Title <span class="font-normal text-meta">(optional)</span>
+						</label>
+						<input
+							id="review-title"
+							type="text"
+							maxlength="120"
+							placeholder="Sum it up in a line — e.g. “Best nihari in Lahore”"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+					</div>
+
+					<!-- Review text -->
+					<div>
+						<label for="review-text" class="text-sm font-semibold text-ink">
+							Your review <span class="text-brand" aria-hidden="true">*</span>
+						</label>
+						<textarea
+							id="review-text"
+							rows="6"
+							maxlength="4000"
+							placeholder="What was it really like? What did you order, how was the service, would you go back?"
+							class="mt-2 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						></textarea>
+						<div class="mt-1.5 flex items-center justify-between gap-3">
+							<p id="review-error" class="hidden text-sm font-medium text-brand" role="alert">
+								Your review needs at least 40 characters — tell us a little more about your visit.
+							</p>
+							<p class="ml-auto shrink-0 text-sm text-meta">
+								<span id="char-count">0</span>/4000
+							</p>
+						</div>
+					</div>
+
+					<!-- Visit date -->
+					<div>
+						<label for="visit-date" class="text-sm font-semibold text-ink">
+							When did you visit? <span class="font-normal text-meta">(optional, not published)</span>
+						</label>
+						<input
+							id="visit-date"
+							type="date"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:border-brand focus:outline-none sm:w-64"
+						/>
+					</div>
+
+					<!-- Content policy -->
+					<label class="flex items-start gap-3 text-[15px] leading-relaxed text-body">
+						<input
+							id="policy-agree"
+							type="checkbox"
+							class="mt-1 h-4 w-4 shrink-0 accent-brand"
+						/>
+						<span>
+							I agree to the{' '}
+							<a href="/content-policy" class="font-medium hover:underline">
+								Content Policy
+							</a>{' '}
+							— my review is honest, based on a real visit, and does not include hate
+							speech, personal details or fake claims.
+						</span>
+					</label>
+					<p id="policy-error" class="hidden text-sm font-medium text-brand" role="alert">
+						Please agree to the Content Policy before saving your draft.
+					</p>
+
+					<button
+						type="submit"
+						class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark sm:w-auto sm:px-8"
+					>
+						Save my review draft
+					</button>
+					<p class="text-sm text-meta">
+						No account exists yet, so nothing is posted today. Your draft is saved on
+						this device only.
+					</p>
+				</form>
+
+				<!-- Saved-draft message (hidden until submit) -->
+				<div
+					id="draft-saved"
+					class="mt-6 hidden rounded-2xl border border-line bg-cream-soft p-6"
+					role="status"
+				>
+					<p class="text-lg font-bold text-ink">Thanks — your review is saved as a draft.</p>
+					<p class="mt-1 leading-relaxed text-body">
+						Your review is saved on this device as a draft. Google sign-in at posting
+						is coming soon; your draft will be waiting when it launches. Nothing has
+						been posted yet.
+					</p>
+					<p class="mt-4 flex flex-wrap gap-3">
+						<a
+							href={`/biz/${business.slug}`}
+							class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						>
+							Back to {business.name}
+						</a>
+						<button
+							id="clear-draft"
+							type="button"
+							class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+						>
+							Delete this draft
+						</button>
+					</p>
+				</div>
+			</div>
+		)
+	}
+</BaseLayout>
+
+<script define:vars={{ slug: business?.slug ?? '' }}>
+	// Write-a-review form: stars, live counter, 40-char minimum, and an
+	// honest draft save (localStorage only — there is no backend in v1).
+	const form = document.getElementById('review-form');
+	if (form) {
+		const DRAFT_KEY = `rg-review-draft:${slug}`;
+		const starBtns = Array.from(form.querySelectorAll('.star-btn'));
+		const ratingLabel = document.getElementById('rating-label');
+		const ratingError = document.getElementById('rating-error');
+		const titleInput = document.getElementById('review-title');
+		const textInput = document.getElementById('review-text');
+		const charCount = document.getElementById('char-count');
+		const reviewError = document.getElementById('review-error');
+		const visitInput = document.getElementById('visit-date');
+		const policyBox = document.getElementById('policy-agree');
+		const policyError = document.getElementById('policy-error');
+		const savedBox = document.getElementById('draft-saved');
+		const clearBtn = document.getElementById('clear-draft');
+		let rating = 0;
+
+		const STAR_OFF = '#e7e5e4';
+		const STAR_ON = '#f59e0b';
+		const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+
+		function paintStars(upto) {
+			starBtns.forEach((btn, i) => {
+				const svg = btn.querySelector('svg');
+				if (svg) svg.setAttribute('fill', i < upto ? STAR_ON : STAR_OFF);
+				btn.setAttribute('aria-checked', String(i + 1 === rating));
+			});
+		}
+		starBtns.forEach((btn, i) => {
+			btn.addEventListener('click', () => {
+				rating = i + 1;
+				paintStars(rating);
+				if (ratingLabel) ratingLabel.textContent = `${rating} star${rating > 1 ? 's' : ''} — ${LABELS[rating]}`;
+				if (ratingError) ratingError.classList.add('hidden');
+			});
+			btn.addEventListener('mouseenter', () => paintStars(i + 1));
+			btn.addEventListener('mouseleave', () => paintStars(rating));
+		});
+
+		function updateCount() {
+			const len = (textInput.value || '').length;
+			if (charCount) charCount.textContent = String(len);
+			if (len >= 40 && reviewError) reviewError.classList.add('hidden');
+		}
+		textInput.addEventListener('input', updateCount);
+
+		// Restore a saved draft (the original promise: the draft waits).
+		try {
+			const raw = localStorage.getItem(DRAFT_KEY);
+			if (raw) {
+				const d = JSON.parse(raw);
+				if (typeof d.rating === 'number' && d.rating >= 1 && d.rating <= 5) {
+					rating = d.rating;
+					paintStars(rating);
+					if (ratingLabel) ratingLabel.textContent = `${rating} star${rating > 1 ? 's' : ''} — ${LABELS[rating]}`;
+				}
+				if (typeof d.title === 'string') titleInput.value = d.title;
+				if (typeof d.text === 'string') textInput.value = d.text;
+				if (typeof d.visitDate === 'string') visitInput.value = d.visitDate;
+				updateCount();
+			}
+		} catch {
+			// Corrupt or unavailable storage — start with a blank form.
+		}
+
+		form.addEventListener('submit', (event) => {
+			event.preventDefault();
+			let ok = true;
+			if (rating < 1) {
+				if (ratingError) ratingError.classList.remove('hidden');
+				ok = false;
+			}
+			const text = (textInput.value || '').trim();
+			if (text.length < 40) {
+				if (reviewError) reviewError.classList.remove('hidden');
+				ok = false;
+			}
+			if (!policyBox.checked) {
+				if (policyError) policyError.classList.remove('hidden');
+				ok = false;
+			} else if (policyError) {
+				policyError.classList.add('hidden');
+			}
+			if (!ok) return;
+			const draft = {
+				businessSlug: slug,
+				rating,
+				title: (titleInput.value || '').trim(),
+				text,
+				visitDate: visitInput.value || null,
+				savedAt: new Date().toISOString(),
+			};
+			try {
+				localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+			} catch {
+				// Storage unavailable — still show the message honestly below.
+			}
+			form.classList.add('hidden');
+			if (savedBox) savedBox.classList.remove('hidden');
+			savedBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		});
+
+		if (clearBtn) {
+			clearBtn.addEventListener('click', () => {
+				try {
+					localStorage.removeItem(DRAFT_KEY);
+				} catch {
+					// Ignore storage errors.
+				}
+				if (savedBox) savedBox.classList.add('hidden');
+				form.reset();
+				rating = 0;
+				paintStars(0);
+				if (ratingLabel) ratingLabel.textContent = 'Tap a star to rate';
+				updateCount();
+				form.classList.remove('hidden');
+			});
+		}
+	}
+</script>
