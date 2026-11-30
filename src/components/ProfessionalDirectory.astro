@@ -109,8 +109,8 @@ function withParams(params: Record<string, string | null>): string {
 							aria-current={active ? 'true' : undefined}
 							class={
 								active
-									? 'rounded-full bg-brand px-3.5 py-2 text-sm font-semibold text-white'
-									: 'rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand'
+									? 'inline-flex min-h-11 items-center rounded-full bg-brand px-3.5 py-2 text-sm font-semibold text-white'
+									: 'inline-flex min-h-11 items-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand'
 							}
 						>
 							{opt}
@@ -144,7 +144,7 @@ function withParams(params: Record<string, string | null>): string {
 							{g.specialties.map((s) => (
 								<a
 									href={withParams({ city: g.city, [filterParam]: s.name })}
-									class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body transition-colors hover:bg-cream-soft hover:text-brand"
+									class="inline-flex min-h-9 items-center rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body transition-colors hover:bg-cream-soft hover:text-brand"
 								>
 									{s.name} ({s.count})
 								</a>
@@ -176,7 +176,7 @@ function withParams(params: Record<string, string | null>): string {
 					<p class="mt-4">
 						<a
 							href={withParams({ [filterParam]: null, city: null })}
-							class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+							class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 						>
 							Browse all {typeLabelPlural.toLowerCase()} →
 						</a>

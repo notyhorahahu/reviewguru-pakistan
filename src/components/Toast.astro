@@ -1,0 +1,43 @@
+// Toast — small reusable non-intrusive notification (Phase 3).
+// Usage from any page script: window.rgToast('Draft saved.', 'success')
+// or window.rgToast('Something went wrong.', 'error'). No backend is
+// wired to it yet — later phases (review submit, auth) call the same
+// helper. Rendered once in BaseLayout, so it exists on every page.
+---
+
+<div
+	id="rg-toast"
+	class="rg-toast"
+	role="status"
+	aria-live="polite"
+	hidden
+></div>
+
+<script>
+	// One-time guard: BaseLayout renders this component once per page,
+	// but the script must never double-bind.
+	const g = window as unknown as { __rgToastBound?: boolean };
+	if (!g.__rgToastBound) {
+		g.__rgToastBound = true;
+		const el = document.getElementById('rg-toast');
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const show = (message: string, type: 'success' | 'error' = 'success') => {
+			if (!el) return;
+			el.textContent = message;
+			el.classList.toggle('rg-toast--error', type === 'error');
+			el.hidden = false;
+			// Force a reflow so the show transition runs every time.
+			void el.offsetWidth;
+			el.classList.add('rg-toast--show');
+			if (timer) clearTimeout(timer);
+			timer = setTimeout(() => {
+				el.classList.remove('rg-toast--show');
+				// Hide from assistive tech once faded out.
+				setTimeout(() => {
+					if (!el.classList.contains('rg-toast--show')) el.hidden = true;
+				}, 250);
+			}, 4000);
+		};
+		(window as unknown as { rgToast: typeof show }).rgToast = show;
+	}
+</script>

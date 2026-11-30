@@ -14,10 +14,10 @@ import type { Business, Professional, ProfessionalType } from './types';
 
 // ---------------------------------------------------------------------------
 // Category cover photos (real, freely licensed — see docs/image-sources.md).
-// Every business has coverImage null, so pages use these as the category
-// cover. BusinessCard.astro itself still renders its coloured placeholder
-// (components are owned by another agent — see the build report); these
-// covers are used by the data pages directly.
+// Used as the fallback cover when a business has no coverImage of its
+// own (21 businesses have one; the rest fall back to their category
+// cover, and BusinessCard renders an icon placeholder only when a
+// category has no cover at all).
 // ---------------------------------------------------------------------------
 
 export const CATEGORY_COVERS: Record<string, string> = {

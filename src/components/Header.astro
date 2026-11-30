@@ -1,12 +1,13 @@
----
 // ReviewGuru Pakistan — sticky site header.
 // "Write a review" goes to /browse (pick a business to review).
-// (Sign in / Sign up removed for now — no auth system exists yet. They
-// return as real buttons when accounts launch in a later phase.)
+// Nav links live in the desktop nav (lg+) and in the hamburger panel
+// below lg, so they are reachable on every screen size. Sign in /
+// Sign up are owned by the auth phase (another worker) and are not
+// rendered here until they are real.
 ---
 
 <header class="sticky top-0 z-50 border-b border-line bg-white">
-	<div class="mx-auto flex h-16 max-w-[1220px] items-center gap-4 px-4 sm:px-6">
+	<div class="mx-auto flex h-16 max-w-[1220px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
 		<a href="/" class="flex shrink-0 items-center gap-2" aria-label="ReviewGuru Pakistan — home">
 			<span
 				class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand"
@@ -72,7 +73,7 @@
 		<div class="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
 			<a
 				href="/browse"
-				class="flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand sm:px-4"
+				class="flex h-11 min-h-11 items-center gap-1.5 rounded-full bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand sm:px-4"
 			>
 				<svg
 					width="15"
@@ -90,8 +91,34 @@
 				<span class="hidden sm:inline">Write a review</span>
 				<span class="sm:hidden">Review</span>
 			</a>
+			<button
+				type="button"
+				id="mobile-menu-btn"
+				class="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:border-ink lg:hidden"
+				aria-expanded="false"
+				aria-controls="mobile-nav"
+				aria-label="Open menu"
+			>
+				<svg id="mobile-menu-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+					<path d="M4 7h16"></path>
+					<path d="M4 12h16"></path>
+					<path d="M4 17h16"></path>
+				</svg>
+				<svg id="mobile-menu-icon-close" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+					<path d="M6 6l12 12"></path>
+					<path d="M18 6L6 18"></path>
+				</svg>
+			</button>
 		</div>
 	</div>
+
+	<!-- Mobile nav panel (below lg) — same links as the desktop nav -->
+	<nav id="mobile-nav" class="hidden border-t border-line px-4 py-2 lg:hidden" aria-label="Mobile">
+		<a href="/doctors" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Doctors</a>
+		<a href="/best" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Best of</a>
+		<a href="/categories" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Categories</a>
+		<a href="/contact" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">For business</a>
+	</nav>
 
 	<!-- Mobile search row -->
 	<div class="border-t border-line px-4 py-2 md:hidden">
@@ -108,3 +135,30 @@
 		</form>
 	</div>
 </header>
+
+<script>
+	// Hamburger menu: toggles the mobile nav panel below lg.
+	const btn = document.getElementById('mobile-menu-btn');
+	const panel = document.getElementById('mobile-nav');
+	const iconOpen = document.getElementById('mobile-menu-icon-open');
+	const iconClose = document.getElementById('mobile-menu-icon-close');
+	if (btn && panel) {
+		btn.addEventListener('click', () => {
+			const open = panel.classList.toggle('hidden') === false;
+			btn.setAttribute('aria-expanded', String(open));
+			btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+			iconOpen?.classList.toggle('hidden', open);
+			iconClose?.classList.toggle('hidden', !open);
+		});
+		// Close the panel after following a link.
+		panel.querySelectorAll('a').forEach((a) => {
+			a.addEventListener('click', () => {
+				panel.classList.add('hidden');
+				btn.setAttribute('aria-expanded', 'false');
+				btn.setAttribute('aria-label', 'Open menu');
+				iconOpen?.classList.remove('hidden');
+				iconClose?.classList.add('hidden');
+			});
+		});
+	}
+</script>

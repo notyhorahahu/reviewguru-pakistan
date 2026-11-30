@@ -1,0 +1,20 @@
+// SkeletonCard — loading placeholder for a business-card grid.
+// Same shape as BusinessCard (16:10 image block, title + meta lines)
+// so content does not jump when real cards arrive. Static grey
+// blocks only — no shimmer animation. Used by client-side fetches
+// in later phases; the image blocks in BusinessCard / biz hero use
+// the same .rg-skeleton background while their photos load.
+---
+
+<article class="overflow-hidden rounded-2xl border border-line bg-white" aria-hidden="true">
+	<div class="rg-skeleton aspect-[16/10] w-full"></div>
+	<div class="space-y-3 p-4">
+		<div class="rg-skeleton-line w-3/4"></div>
+		<div class="rg-skeleton-line w-1/2"></div>
+		<div class="flex gap-2">
+			<div class="rg-skeleton-line w-16"></div>
+			<div class="rg-skeleton-line w-20"></div>
+		</div>
+		<div class="rg-skeleton-line w-full"></div>
+	</div>
+</article>

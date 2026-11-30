@@ -32,12 +32,12 @@ for (let p = from; p <= to; p++) pages.push(p);
 			{page > 1 ? (
 				<a
 					href={href(page - 1)}
-					class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+					class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 				>
 					← Previous
 				</a>
 			) : (
-				<span class="cursor-not-allowed rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
+				<span class="inline-flex min-h-11 cursor-not-allowed items-center justify-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
 					← Previous
 				</span>
 			)}
@@ -45,7 +45,7 @@ for (let p = from; p <= to; p++) pages.push(p);
 				<>
 					<a
 						href={href(1)}
-						class="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+						class="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 					>
 						1
 					</a>
@@ -58,8 +58,8 @@ for (let p = from; p <= to; p++) pages.push(p);
 					aria-current={p === page ? 'page' : undefined}
 					class={
 						p === page
-							? 'flex h-10 w-10 items-center justify-center rounded-full bg-brand text-sm font-bold text-white'
-							: 'flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand'
+							? 'flex h-11 w-11 items-center justify-center rounded-full bg-brand text-sm font-bold text-white'
+							: 'flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand'
 					}
 				>
 					{p}
@@ -70,7 +70,7 @@ for (let p = from; p <= to; p++) pages.push(p);
 					{to < totalPages - 1 && <span class="px-1 text-sm text-meta">…</span>}
 					<a
 						href={href(totalPages)}
-						class="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+						class="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 					>
 						{totalPages}
 					</a>
@@ -79,12 +79,12 @@ for (let p = from; p <= to; p++) pages.push(p);
 			{page < totalPages ? (
 				<a
 					href={href(page + 1)}
-					class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+					class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 				>
 					Next →
 				</a>
 			) : (
-				<span class="cursor-not-allowed rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
+				<span class="inline-flex min-h-11 cursor-not-allowed items-center justify-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-meta opacity-50">
 					Next →
 				</span>
 			)}

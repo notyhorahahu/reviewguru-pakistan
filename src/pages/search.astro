@@ -127,7 +127,7 @@ const heading = q
 						{CITIES.filter((c) => c.launch).map((c) => (
 							<a
 								href={`/search?city=${encodeURIComponent(c.name)}`}
-								class="rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+								class="inline-flex min-h-11 items-center rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 							>
 								{c.name}
 							</a>
@@ -145,7 +145,7 @@ const heading = q
 					<p class="mt-5">
 						<a
 							href="/browse"
-							class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+							class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 						>
 							Browse all listings →
 						</a>

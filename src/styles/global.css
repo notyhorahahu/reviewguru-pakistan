@@ -45,6 +45,8 @@
 	body {
 		@apply bg-white text-body antialiased;
 		font-family: var(--font-sans);
+		/* Safety net: no page may scroll sideways on a 360px screen. */
+		overflow-x: clip;
 	}
 
 	h1, h2, h3, h4, h5, h6 {
@@ -53,5 +55,75 @@
 
 	a {
 		@apply text-brand-600;
+	}
+
+	/* Footer nav links: a little more tap area on touch screens. */
+	footer nav ul a {
+		display: inline-block;
+		padding-block: 0.125rem;
+	}
+}
+
+/* Phase 3 — skeleton loading states (static grey blocks, no shimmer
+   animation) + toast notifications. Used by SkeletonCard.astro and
+   Toast.astro; later phases reuse both for client-side fetches. */
+.rg-skeleton {
+	background-color: var(--color-pill);
+}
+
+.rg-skeleton-line {
+	height: 0.875rem;
+	background-color: var(--color-pill);
+	border-radius: 9999px;
+}
+
+.rg-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 1.5rem;
+	z-index: 100;
+	max-width: calc(100vw - 2rem);
+	padding: 0.75rem 1.25rem;
+	border-radius: 9999px;
+	background-color: var(--color-ink);
+	color: #fff;
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.4;
+	text-align: center;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+	opacity: 0;
+	transform: translateX(-50%) translateY(0.5rem);
+	transition:
+		opacity 0.2s ease,
+		transform 0.2s ease;
+	pointer-events: none;
+}
+
+.rg-toast--show {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+.rg-toast--error {
+	background-color: var(--color-brand-700);
+}
+
+.rg-toast[hidden] {
+	display: none;
+}
+
+/* No gratuitous motion: honour reduced-motion for every transition
+   and for the smooth scroll above. */
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+
+	*,
+	*::before,
+	*::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
 	}
 }

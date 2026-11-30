@@ -30,7 +30,7 @@ const coverSrc = business.coverImage ?? categoryCover(business.category);
 					src={coverSrc}
 					alt={business.name}
 					loading="lazy"
-					class="aspect-[16/10] w-full object-cover"
+					class="aspect-[16/10] w-full bg-pill object-cover" decoding="async"
 				/>
 			) : (
 				<div class="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 bg-cream-soft">
@@ -45,7 +45,7 @@ const coverSrc = business.coverImage ?? categoryCover(business.category);
 	<div class="p-4">
 		<a href={`/biz/${business.slug}`}>
 			<h3
-				class="text-base font-bold leading-snug text-ink transition-colors group-hover:text-brand"
+				class="break-words text-base font-bold leading-snug text-ink transition-colors group-hover:text-brand"
 			>
 				{business.name}
 			</h3>
@@ -91,7 +91,7 @@ const coverSrc = business.coverImage ?? categoryCover(business.category);
 				<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
 				<circle cx="12" cy="10" r="3"></circle>
 			</svg>
-			<span>{business.cityName}{business.address ? ` · ${business.address}` : ''}</span>
+			<span class="min-w-0 break-words">{business.cityName}{business.address ? ` · ${business.address}` : ''}</span>
 		</p>
 	</div>
 </article>

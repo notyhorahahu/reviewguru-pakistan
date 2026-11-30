@@ -241,9 +241,9 @@ const launchCities = CITIES.filter((c) => c.launch);
 								return (
 									<a
 										href={`/best/${list.category}-in-${list.city}`}
-										class="flex items-center justify-between gap-3 rounded-full border border-line bg-white px-5 py-3.5 transition-all hover:-translate-y-0.5 hover:shadow-md"
+										class="flex min-h-11 items-center justify-between gap-3 rounded-full border border-line bg-white px-5 py-3.5 transition-all hover:-translate-y-0.5 hover:shadow-md"
 									>
-										<span class="font-semibold text-ink">
+										<span class="min-w-0 break-words font-semibold text-ink">
 											Best {cat?.name ?? list.category} in {city?.name ?? list.city}
 										</span>
 										<span class="shrink-0 rounded-full bg-cream px-2.5 py-0.5 text-sm font-bold text-ink">

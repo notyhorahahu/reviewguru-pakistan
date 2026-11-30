@@ -115,7 +115,7 @@ const faq = hasRanked
 				<p class="mt-6">
 					<a
 						href="/best"
-						class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 					>
 						All top lists →
 					</a>
@@ -127,7 +127,7 @@ const faq = hasRanked
 					<img
 						src={cover}
 						alt=""
-						class="h-56 w-full object-cover sm:h-72"
+						class="h-56 w-full bg-pill object-cover sm:h-72" decoding="async"
 					/>
 				)}
 				<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
@@ -168,7 +168,7 @@ const faq = hasRanked
 								</div>
 								<div>
 									<dt class="text-xs font-semibold uppercase tracking-wide text-meta">Top-rated</dt>
-									<dd class="mt-1 text-2xl font-extrabold text-ink">{topName}</dd>
+									<dd class="mt-1 min-w-0 break-words text-2xl font-extrabold text-ink">{topName}</dd>
 								</div>
 							</dl>
 
@@ -192,7 +192,10 @@ const faq = hasRanked
 														src={bizCover}
 														alt=""
 														loading="lazy"
-														class="h-24 w-32 rounded-xl object-cover"
+														width="128"
+														height="96"
+														decoding="async"
+														class="h-24 w-32 rounded-xl bg-pill object-cover"
 													/>
 												</a>
 											) : (
@@ -202,7 +205,7 @@ const faq = hasRanked
 											)}
 											<div class="min-w-0 flex-1">
 												<a href={`/biz/${b.slug}`}>
-													<h2 class="text-lg font-bold text-ink hover:text-brand">
+													<h2 class="break-words text-lg font-bold text-ink hover:text-brand">
 														{b.name}
 													</h2>
 												</a>
@@ -262,7 +265,7 @@ const faq = hasRanked
 								<p class="mt-4">
 									<a
 										href="/browse"
-										class="inline-block rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+										class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 									>
 										Write a review →
 									</a>
@@ -359,13 +362,13 @@ const faq = hasRanked
 								<p class="mt-5 flex flex-wrap justify-center gap-3">
 									<a
 										href={`/${category.slug}/${city.slug}`}
-										class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+										class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 									>
 										Browse {category.name} in {city.name} →
 									</a>
 									<a
 										href="/browse"
-										class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+										class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
 									>
 										Write a review
 									</a>

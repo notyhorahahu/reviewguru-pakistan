@@ -35,7 +35,7 @@ if (!business) {
 				<p class="mt-6">
 					<a
 						href="/browse"
-						class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+						class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 					>
 						Browse all listings →
 					</a>
@@ -78,7 +78,7 @@ if (!business) {
 							{[1, 2, 3, 4, 5].map((n) => (
 								<button
 									type="button"
-									class="star-btn rounded-md p-1 transition-transform hover:scale-110 focus:outline-none"
+									class="star-btn rounded-md p-1.5 transition-transform hover:scale-110 focus:outline-none"
 									data-value={n}
 									role="radio"
 									aria-checked="false"
@@ -196,14 +196,14 @@ if (!business) {
 					<p class="mt-4 flex flex-wrap gap-3">
 						<a
 							href={`/biz/${business.slug}`}
-							class="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+							class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
 						>
 							Back to {business.name}
 						</a>
 						<button
 							id="clear-draft"
 							type="button"
-							class="rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
+							class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
 						>
 							Delete this draft
 						</button>
@@ -263,7 +263,7 @@ if (!business) {
 		}
 		textInput.addEventListener('input', updateCount);
 
-		// Restore a saved draft (the original promise: the draft waits).
+		// Restore a draft saved on an earlier visit.
 		try {
 			const raw = localStorage.getItem(DRAFT_KEY);
 			if (raw) {
@@ -316,6 +316,11 @@ if (!business) {
 			}
 			form.classList.add('hidden');
 			if (savedBox) savedBox.classList.remove('hidden');
+			// Example toast usage (Phase 3 pattern): confirm the save.
+			(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
+				'Draft saved on this device.',
+				'success',
+			);
 			savedBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		});
 
@@ -332,6 +337,10 @@ if (!business) {
 				paintStars(0);
 				if (ratingLabel) ratingLabel.textContent = 'Tap a star to rate';
 				updateCount();
+				(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
+					'Draft deleted.',
+					'success',
+				);
 				form.classList.remove('hidden');
 			});
 		}

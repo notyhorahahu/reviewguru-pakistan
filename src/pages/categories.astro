@@ -96,12 +96,12 @@ for (const d of doctors) {
 										link ? (
 											<a
 												href={link}
-												class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body transition-colors hover:bg-cream-soft hover:text-brand"
+												class="inline-flex min-h-9 items-center rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-body transition-colors hover:bg-cream-soft hover:text-brand"
 											>
 												{sub}
 											</a>
 										) : (
-											<span class="rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-meta">
+											<span class="inline-flex min-h-9 items-center rounded-full bg-pill px-2.5 py-1 text-xs font-medium text-meta">
 												{sub}
 											</span>
 										),
@@ -130,7 +130,7 @@ for (const d of doctors) {
 						return (
 							<a
 								href={`/doctors?specialty=${encodeURIComponent(spec)}`}
-								class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
+								class="inline-flex min-h-11 items-center rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand"
 							>
 								{spec}
 								{n > 0 && <span class="ml-1 text-meta">({n})</span>}
