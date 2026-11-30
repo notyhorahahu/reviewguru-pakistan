@@ -286,6 +286,16 @@ if (!business) {
 		const submitBtn = form.querySelector('button[type="submit"]');
 		let rating = 0;
 
+		// Plain JS only in this <script define:vars> block: Astro injects
+		// it into the page VERBATIM (no esbuild/TS stripping), so any
+		// TypeScript syntax here (e.g. `as unknown as`) is a browser
+		// SyntaxError that kills the WHOLE script — stars, draft, submit.
+		// (Phase 9: the two `as unknown as` casts below did exactly that.)
+		const toast = (message, type) => {
+			const rgToast = window['rgToast'];
+			if (typeof rgToast === 'function') rgToast(message, type);
+		};
+
 		const STAR_OFF = '#e7e5e4';
 		const STAR_ON = '#f59e0b';
 		const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
@@ -408,10 +418,7 @@ if (!business) {
 				}
 				form.classList.add('hidden');
 				if (submittedBox) submittedBox.classList.remove('hidden');
-				(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
-					'Review submitted — it will appear after moderation.',
-					'success',
-				);
+				toast('Review submitted — it will appear after moderation.', 'success');
 				submittedBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
 				setTimeout(() => {
 					window.location.href = `/biz/${slug}`;
@@ -422,10 +429,7 @@ if (!business) {
 					submitError.textContent = message;
 					submitError.classList.remove('hidden');
 				}
-				(window as unknown as { rgToast?: (m: string, t?: string) => void }).rgToast?.(
-					message,
-					'error',
-				);
+				toast(message, 'error');
 			} finally {
 				if (submitBtn) submitBtn.disabled = false;
 			}

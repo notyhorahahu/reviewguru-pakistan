@@ -10,6 +10,12 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node scripts/test-auth.mjs",
+    "test:all": "node scripts/test-auth.mjs && node scripts/test-journey-db.mjs && node scripts/test-images.mjs && node scripts/check-sql.mjs",
+    "test:journey": "node scripts/test-journey-db.mjs",
+    "test:journey:real": "RGP_TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5433/rgp_test' node scripts/test-journey-db.mjs",
+    "test:api": "node scripts/test-api-local.mjs",
+    "test:e2e": "node scripts/test-e2e-playwright.mjs",
+    "test:e2e:db": "RGP_BASE_URL=http://localhost:4322 RGP_TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5433/rgp_test' node scripts/test-e2e-db.mjs",
     "check-sql": "node scripts/check-sql.mjs",
     "astro": "astro"
   },
@@ -24,6 +30,8 @@
   },
   "devDependencies": {
     "@neondatabase/serverless": "^1.2.2",
-    "@types/pg": "^8.23.1"
+    "@types/pg": "^8.23.1",
+    "pg-mem": "^3.0.14",
+    "playwright-core": "^1.65.1"
   }
 }
