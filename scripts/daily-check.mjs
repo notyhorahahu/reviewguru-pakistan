@@ -25,27 +25,42 @@ const fail = (msg) => { failures.push(msg); console.log(`  FAIL  ${msg}`); };
 const pass = (msg) => { passes.push(msg); console.log(`  ok    ${msg}`); };
 
 async function getStatus(url, timeoutMs = 20000) {
-	try {
-		const ctrl = new AbortController();
-		const t = setTimeout(() => ctrl.abort(), timeoutMs);
-		const res = await fetch(url, { method: 'GET', redirect: 'follow', signal: ctrl.signal });
-		clearTimeout(t);
-		return res.status;
-	} catch {
-		return 0;
+	// Retry once on a transport failure (status 0) — same sandbox
+	// network blip as getText; a retry keeps one flaky fetch from
+	// failing the whole daily check.
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			const ctrl = new AbortController();
+			const t = setTimeout(() => ctrl.abort(), timeoutMs);
+			const res = await fetch(url, { method: 'GET', redirect: 'follow', signal: ctrl.signal });
+			clearTimeout(t);
+			return res.status;
+		} catch {
+			if (attempt === 0) continue;
+			return 0;
+		}
 	}
+	return 0;
 }
 
 async function getText(url, timeoutMs = 20000) {
-	try {
-		const ctrl = new AbortController();
-		const t = setTimeout(() => ctrl.abort(), timeoutMs);
-		const res = await fetch(url, { signal: ctrl.signal });
-		clearTimeout(t);
-		return { status: res.status, text: await res.text() };
-	} catch {
-		return { status: 0, text: '' };
+	// Retry once on a transport failure (status 0). The live sitemap fetch
+	// intermittently returns 0 inside this harness (stale keep-alive /
+	// sandbox network blip) while the same URL returns 200 standalone.
+	// A retry keeps one flaky fetch from failing the whole daily check.
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			const ctrl = new AbortController();
+			const t = setTimeout(() => ctrl.abort(), timeoutMs);
+			const res = await fetch(url, { signal: ctrl.signal });
+			clearTimeout(t);
+			return { status: res.status, text: await res.text() };
+		} catch {
+			if (attempt === 0) continue;
+			return { status: 0, text: '' };
+		}
 	}
+	return { status: 0, text: '' };
 }
 
 async function checkLive() {
@@ -152,10 +167,18 @@ async function checkSitemapAndStats() {
 	if (home.text.includes('businesses listed')) pass('homepage shows the stats strip');
 	else fail('homepage stats strip missing');
 	// Seed counts from the local file — the live numbers must match.
+	// The homepage formats the count with a thousands separator ("23,090"),
+	// so accept either the raw or the comma-formatted number.
 	try {
 		const seed = JSON.parse(readFileSync(join(ROOT, 'src/data/seed.json'), 'utf-8'));
 		const n = String(seed.businesses.length);
-		if (home.text.includes(`>${n}<`) || home.text.includes(`>${n} `)) {
+		const formatted = Number(n).toLocaleString('en-US');
+		if (
+			home.text.includes(`>${n}<`) ||
+			home.text.includes(`>${n} `) ||
+			home.text.includes(`>${formatted}<`) ||
+			home.text.includes(formatted)
+		) {
 			pass(`homepage shows the real business count (${n})`);
 		} else {
 			fail(`homepage does not show the real business count (${n})`);

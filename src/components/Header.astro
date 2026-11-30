@@ -1,10 +1,8 @@
 ---
 // ReviewGuru Pakistan — sticky site header.
-// Honest-buttons rule: "Write a review" goes to /browse (pick a business
-// to review). "Sign in" / "Sign up" are NOT wired in v1 — there is no auth
-// system yet — so they link to /about#accounts, which explains plainly
-// that accounts are coming soon. They are labelled as such, never styled
-// as working sign-in buttons.
+// "Write a review" goes to /browse (pick a business to review).
+// (Sign in / Sign up removed for now — no auth system exists yet. They
+// return as real buttons when accounts launch in a later phase.)
 ---
 
 <header class="sticky top-0 z-50 border-b border-line bg-white">
@@ -20,8 +18,9 @@
 					></path>
 				</svg>
 			</span>
-			<span class="text-[18px] font-bold leading-none tracking-tight">
-				<span class="text-ink">Review</span><span class="text-brand">Guru</span>
+			<span class="text-[18px] font-bold leading-none">
+				<span class="text-ink">Review</span>{' '}
+				<span class="text-brand">Guru</span>
 			</span>
 		</a>
 
@@ -29,24 +28,24 @@
 			action="/search"
 			method="get"
 			role="search"
-			class="mx-auto hidden w-full max-w-md flex-1 md:block"
+			class="mx-auto hidden w-full max-w-xl flex-1 md:block"
 		>
 			<label for="site-search" class="sr-only">Search businesses</label>
 			<input
 				id="site-search"
 				type="search"
 				name="q"
-				placeholder="Search restaurants, hotels, businesses…"
+				placeholder="Search businesses…"
 				autocomplete="off"
 				class="h-10 w-full rounded-full border border-line bg-pill px-4 text-sm text-ink placeholder:text-meta focus:border-brand focus:bg-white focus:outline-none"
 			/>
 		</form>
 
-		<nav class="ml-auto hidden items-center gap-5 text-sm font-medium text-body lg:flex" aria-label="Main">
-			<a href="/doctors" class="transition-colors hover:text-brand">Doctors</a>
-			<a href="/best" class="transition-colors hover:text-brand">Best of</a>
-			<a href="/categories" class="transition-colors hover:text-brand">Categories</a>
-			<a href="/contact" class="flex items-center gap-1.5 transition-colors hover:text-brand">
+		<nav class="ml-auto hidden items-center gap-5 text-sm font-medium text-ink lg:flex" aria-label="Main">
+			<a href="/doctors" class="text-ink transition-colors hover:text-ink hover:underline hover:underline-offset-4">Doctors</a>
+			<a href="/best" class="text-ink transition-colors hover:text-ink hover:underline hover:underline-offset-4">Best of</a>
+			<a href="/categories" class="text-ink transition-colors hover:text-ink hover:underline hover:underline-offset-4">Categories</a>
+			<a href="/contact" class="flex items-center gap-1.5 text-ink transition-colors hover:text-ink hover:underline hover:underline-offset-4">
 				<svg
 					width="16"
 					height="16"
@@ -91,20 +90,6 @@
 				<span class="hidden sm:inline">Write a review</span>
 				<span class="sm:hidden">Review</span>
 			</a>
-			<a
-				href="/about#accounts"
-				title="Accounts are coming soon — no sign-in yet"
-				class="hidden h-9 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-ink sm:flex"
-			>
-				Sign in
-			</a>
-			<a
-				href="/about#accounts"
-				title="Accounts are coming soon — no sign-up yet"
-				class="hidden h-9 items-center rounded-full bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark sm:flex"
-			>
-				Sign up
-			</a>
 		</div>
 	</div>
 
@@ -116,7 +101,7 @@
 				id="site-search-mobile"
 				type="search"
 				name="q"
-				placeholder="Search restaurants, hotels, businesses…"
+				placeholder="Search businesses…"
 				autocomplete="off"
 				class="h-10 w-full rounded-full border border-line bg-pill px-4 text-sm text-ink placeholder:text-meta focus:border-brand focus:bg-white focus:outline-none"
 			/>

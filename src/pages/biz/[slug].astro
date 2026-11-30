@@ -7,13 +7,13 @@ export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BusinessCard from '../../components/BusinessCard.astro';
-import CategoryIcon from '../../components/CategoryIcon.astro';
 import RatingBars from '../../components/RatingBars.astro';
 import ReviewCard from '../../components/ReviewCard.astro';
 import StarRating from '../../components/StarRating.astro';
-import { getBestOf, getBusinessBySlug, getBusinessesByCategoryCity } from '../../lib/content';
+import { dedupeBusinesses, getBestOf, getBusinessBySlug, getBusinessesByCategoryCity } from '../../lib/content';
 import { categoryBySlug } from '../../data/taxonomy';
 import {
+	categoryCover,
 	getReviewAggregates,
 	jsonLd,
 	mapsUrl,
@@ -55,9 +55,11 @@ let more: BusinessWithReviews[] = [];
 if (business) {
 	const siblings = await getBusinessesByCategoryCity(business.category, business.city);
 	const aggregates = await getReviewAggregates();
-	more = sortByBayesian(
-		siblings.filter((b) => b.slug !== business.slug),
-		aggregates,
+	more = dedupeBusinesses(
+		sortByBayesian(
+			siblings.filter((b) => b.slug !== business.slug),
+			aggregates,
+		),
 	)
 		.slice(0, 3)
 		.map((b) => {
@@ -100,18 +102,24 @@ if (business) {
 	});
 	faq.push({
 		q: `How do I write a review for ${business.name}?`,
-		a: `Open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. Your draft is saved on your device, and you will be asked to sign in with Google only when you post.`,
+		a: `Open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. Your draft is saved on your device.`,
 	});
 }
 
-const title = business
-	? `${business.name} · ${business.cityName}`
+const title = business	? `${business.name} · ${business.cityName}`
 	: 'Business not found';
 const description = business
 	? hasReviews
 		? `${business.name} in ${business.cityName} — rated ${business.averageRating.toFixed(1)} out of 5 from ${business.reviewCount} reviews. ${business.description}`
 		: `${business.name} in ${business.cityName} — ${business.description} No reviews yet.`
 	: 'This business listing does not exist.';
+
+// Real photo when one exists (the business's own cover, else the
+// category cover). When neither exists there is no hero slot at all —
+// the header below is the whole top of the page.
+const coverSrc = business
+	? (business.coverImage ?? categoryCover(business.category))
+	: null;
 ---
 
 <BaseLayout title={title} description={description}>
@@ -134,24 +142,30 @@ const description = business
 			</div>
 		) : (
 			<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
-				<nav aria-label="Breadcrumb" class="text-sm text-meta">
-					<a href="/" class="hover:text-brand">Home</a>
-					<span aria-hidden="true"> / </span>
-					<a href={`/${business.category}/${business.city}`} class="hover:text-brand">
+				<nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-sm text-ink">
+					<a href="/" class="flex items-center gap-1.5 font-medium text-ink hover:text-brand">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+							<polyline points="9 22 9 12 15 12 15 22"></polyline>
+						</svg>
+						Home
+					</a>
+					<span aria-hidden="true" class="text-meta">/</span>
+					<a href={`/${business.category}/${business.city}`} class="font-medium text-ink hover:text-brand">
 						{cat?.name ?? business.category} in {business.cityName}
 					</a>
-					<span aria-hidden="true"> / </span>
+					<span aria-hidden="true" class="text-meta">/</span>
 					<span class="text-body" aria-current="page">{business.name}</span>
 				</nav>
 
-				<!-- Cover: placeholder behaviour (coverImage is null for all
-				     seed businesses — no photo is invented). -->
-				<div class="mt-6 flex aspect-[16/6] w-full flex-col items-center justify-center gap-3 rounded-2xl bg-cream-soft sm:aspect-[16/4]">
-					<span class="flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-sm">
-						<CategoryIcon icon={cat?.icon ?? 'compass'} size={32} />
-					</span>
-					<span class="text-sm font-medium text-meta">{cat?.name ?? business.category}</span>
-				</div>
+				{coverSrc && (
+					<img
+						src={coverSrc}
+						alt={`${business.name} in ${business.cityName}`}
+						class="mt-6 aspect-[16/6] w-full rounded-2xl object-cover sm:aspect-[16/4]"
+						loading="eager"
+					/>
+				)}
 
 				<!-- Header -->
 				<div class="mt-6 flex flex-wrap items-start justify-between gap-4">
@@ -310,11 +324,44 @@ const description = business
 								Reviews {hasReviews ? `(${business.reviewCount})` : ''}
 							</h2>
 							{hasReviews ? (
-								<div class="mt-4 space-y-4">
-									{reviews.map((r) => (
-										<ReviewCard review={r} businessName={business.name} />
-									))}
-								</div>
+								<>
+									<div
+										class="mt-4 flex flex-wrap gap-2"
+										role="group"
+										aria-label="Sort reviews"
+									>
+										{[
+											{ key: 'newest', label: 'Newest' },
+											{ key: 'highest', label: 'Highest rated' },
+											{ key: 'lowest', label: 'Lowest rated' },
+											{ key: 'helpful', label: 'Most helpful' },
+										].map((pill) => (
+											<button
+												type="button"
+												class={`sort-pill rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
+													pill.key === 'newest'
+														? 'border-brand bg-brand text-white'
+														: 'border-line bg-white text-body hover:border-brand hover:text-brand'
+												}`}
+												data-sort={pill.key}
+												aria-pressed={pill.key === 'newest' ? 'true' : 'false'}
+											>
+												{pill.label}
+											</button>
+										))}
+									</div>
+									<div id="reviews-list" class="mt-4 space-y-4">
+										{reviews.map((r, i) => (
+											<ReviewCard
+												review={r}
+												businessName={business.name}
+												reviewKey={`${business.slug}:${i}`}
+												anchorId={`review-${i + 1}`}
+											/>
+										))}
+									</div>
+									<div id="reviews-pagination" class="mt-6"></div>
+								</>
 							) : (
 								<div class="mt-4 rounded-2xl border border-line bg-cream-soft p-6 text-center">
 									<p class="font-bold text-ink">No reviews yet</p>
@@ -421,8 +468,7 @@ const description = business
 						<section class="rounded-2xl bg-cream p-6">
 							<h2 class="text-lg font-bold text-ink">Are you the owner?</h2>
 							<p class="mt-1 text-sm leading-relaxed text-body">
-								Claim this business to keep its details up to date. Claims are handled
-								by email for now — there is no claim backend yet.
+								Claim this business to keep its details up to date.
 							</p>
 							<p class="mt-4">
 								<a
@@ -443,10 +489,10 @@ const description = business
 					</h2>
 					<div class="mt-4 space-y-3">
 						{faq.map((item) => (
-							<details class="rounded-2xl border border-line bg-white px-5 py-4">
-								<summary class="cursor-pointer font-semibold text-ink">{item.q}</summary>
+							<div class="rounded-2xl border border-line bg-white px-5 py-4">
+								<p class="font-semibold text-ink">{item.q}</p>
 								<p class="mt-2 leading-relaxed text-body">{item.a}</p>
-							</details>
+							</div>
 						))}
 					</div>
 				</section>
@@ -501,6 +547,88 @@ const description = business
 						</div>
 					</section>
 				)}
+
+				<script>
+					// Review sorting + pagination (client-side, 10 reviews per page).
+					const list = document.getElementById('reviews-list');
+					const pager = document.getElementById('reviews-pagination');
+					if (list && pager) {
+						const PAGE_SIZE = 10;
+						const items = Array.from(list.querySelectorAll('.review-item'));
+						const pills = Array.from(document.querySelectorAll('.sort-pill'));
+						let sort = 'newest';
+						let page = 1;
+
+						const helpfulCount = (el) => {
+							const n = Number(el.querySelector('.helpful-count')?.textContent ?? '0');
+							return Number.isFinite(n) ? n : 0;
+						};
+						const sortedItems = () => {
+							const arr = [...items];
+							if (sort === 'highest')
+								arr.sort((a, b) => Number(b.dataset.rating) - Number(a.dataset.rating));
+							else if (sort === 'lowest')
+								arr.sort((a, b) => Number(a.dataset.rating) - Number(b.dataset.rating));
+							else if (sort === 'helpful')
+								arr.sort((a, b) => helpfulCount(b) - helpfulCount(a));
+							else
+								arr.sort((a, b) =>
+									String(b.dataset.created).localeCompare(String(a.dataset.created)),
+								);
+							return arr;
+						};
+						const render = () => {
+							const arr = sortedItems();
+							const totalPages = Math.max(1, Math.ceil(arr.length / PAGE_SIZE));
+							page = Math.min(Math.max(1, page), totalPages);
+							arr.forEach((el, i) => {
+								const inPage = i >= (page - 1) * PAGE_SIZE && i < page * PAGE_SIZE;
+								el.classList.toggle('hidden', !inPage);
+								list.appendChild(el);
+							});
+							if (totalPages <= 1) {
+								pager.innerHTML = '';
+								return;
+							}
+							const start = (page - 1) * PAGE_SIZE + 1;
+							const end = Math.min(page * PAGE_SIZE, arr.length);
+							let pages = '';
+							for (let p = 1; p <= totalPages; p++) {
+								pages += `<button type="button" data-page="${p}" aria-current="${p === page ? 'page' : 'false'}" class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-medium ${p === page ? 'bg-brand font-bold text-white' : 'border border-line bg-white text-body hover:border-brand hover:text-brand'}">${p}</button>`;
+							}
+							pager.innerHTML =
+								`<nav class="flex flex-wrap items-center justify-center gap-1.5" aria-label="Review pages">` +
+								`<button type="button" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''} class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">← Previous</button>` +
+								pages +
+								`<button type="button" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''} class="rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium text-body hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50">Next →</button>` +
+								`</nav><p class="mt-4 text-center text-sm text-meta">Showing ${start}–${end} of ${arr.length} reviews · Page ${page} of ${totalPages}</p>`;
+						};
+						pills.forEach((pill) => {
+							pill.addEventListener('click', () => {
+								sort = pill.getAttribute('data-sort') || 'newest';
+								page = 1;
+								pills.forEach((p) => {
+									const active = p === pill;
+									p.setAttribute('aria-pressed', String(active));
+									p.classList.toggle('border-brand', active);
+									p.classList.toggle('bg-brand', active);
+									p.classList.toggle('text-white', active);
+									p.classList.toggle('border-line', !active);
+									p.classList.toggle('bg-white', !active);
+									p.classList.toggle('text-body', !active);
+								});
+								render();
+							});
+						});
+						pager.addEventListener('click', (event) => {
+							const btn = event.target.closest('[data-page]');
+							if (!btn || btn.hasAttribute('disabled')) return;
+							page = Number(btn.getAttribute('data-page'));
+							render();
+						});
+						render();
+					}
+				</script>
 			</div>
 		)
 	}

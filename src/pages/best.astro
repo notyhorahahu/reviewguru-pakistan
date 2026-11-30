@@ -1,29 +1,33 @@
 ---
-// Best of Pakistan — index of every best-of list that has at least one
-// qualifying business (min 3 reviews). Categories without enough reviews
-// are listed with an honest note and NO link, so no link leads to an
-// empty ranking. Paginated (50 entries per page).
+// Best of Pakistan — dense index of ranked best-of lists.
+// Cream hero with a "Curated lists" pill, the real count of ranked
+// lists, then a 3-column grid of city cards: each card holds that
+// city's ranked lists as pill rows with the count right-aligned.
+// Lists without enough reviews never appear as rows — only as small
+// de-emphasised text links at the bottom, linking to the category
+// page (never to an empty ranking).
 export const prerender = false;
 
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Pagination from '../components/Pagination.astro';
 import { getBusinesses } from '../lib/content';
-import { CATEGORIES, CITIES, categoryBySlug, cityBySlug } from '../data/taxonomy';
-import { getBestListSummaries, pageFromUrl, pageLink, paginate } from '../lib/site';
+import { CITIES, categoryBySlug, cityBySlug } from '../data/taxonomy';
+import { getBestListSummaries } from '../lib/site';
 
 const summaries = await getBestListSummaries();
 const summaryByKey = new Map(summaries.map((s) => [`${s.category}|${s.city}`, s]));
 const businesses = await getBusinesses();
 
-// Every category×city combo that has listings, with its real qualifying
-// count (0 when no business in the combo has 3+ reviews).
-const combos: Array<{ category: string; city: string }> = [];
+// Every category×city combo that has listings but no ranked list yet.
+const rankedKeys = new Set(summaries.map((s) => `${s.category}|${s.city}`));
+const unrankedCombos: Array<{ category: string; city: string }> = [];
 for (const b of businesses) {
-	if (!combos.some((c) => c.category === b.category && c.city === b.city)) {
-		combos.push({ category: b.category, city: b.city });
+	const key = `${b.category}|${b.city}`;
+	if (rankedKeys.has(key)) continue;
+	if (!unrankedCombos.some((c) => c.category === b.category && c.city === b.city)) {
+		unrankedCombos.push({ category: b.category, city: b.city });
 	}
 }
-combos.sort((a, b) => {
+unrankedCombos.sort((a, b) => {
 	const cityCmp = (cityBySlug(a.city)?.name ?? a.city).localeCompare(
 		cityBySlug(b.city)?.name ?? b.city,
 	);
@@ -34,95 +38,78 @@ combos.sort((a, b) => {
 			);
 });
 
-const page = paginate(combos, pageFromUrl(Astro.url));
-
-// Group the current page's entries by city for display.
-const grouped = new Map<string, typeof combos>();
-for (const combo of page.items) {
-	const list = grouped.get(combo.city) ?? [];
-	list.push(combo);
-	grouped.set(combo.city, list);
+// Ranked lists grouped by city, in the taxonomy's city order.
+const rankedByCity = new Map<string, typeof summaries>();
+for (const s of summaries) {
+	const list = rankedByCity.get(s.city) ?? [];
+	list.push(s);
+	rankedByCity.set(s.city, list);
 }
-const cityOrder = CITIES.map((c) => c.slug).filter((s) => grouped.has(s));
+const cityOrder = CITIES.map((c) => c.slug).filter((s) => rankedByCity.has(s));
 ---
 
 <BaseLayout
 	title="Best of Pakistan"
 	description="The best restaurants, hotels, cafés and businesses in Pakistan, ranked by real reviews — Bayesian-weighted, minimum 3 reviews, never bought."
 >
+	<!-- Cream hero -->
+	<section class="bg-cream">
+		<div class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 sm:py-16">
+			<nav aria-label="Breadcrumb" class="text-sm text-meta">
+				<a href="/" class="text-meta hover:text-ink hover:underline">Home</a>
+				<span aria-hidden="true"> / </span>
+				<span class="text-body" aria-current="page">Best of Pakistan</span>
+			</nav>
+
+			<p class="mt-6 w-fit rounded-full border border-line bg-white px-4 py-1.5 text-sm font-medium text-body">
+				🏆 Curated lists
+			</p>
+			<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+				Best of Pakistan
+			</h1>
+			<p class="mt-3 max-w-2xl text-body">
+				{summaries.length === 0
+					? 'Every top list on this page is ranked by Bayesian-weighted rating from real reviews. A business needs at least 3 reviews to qualify, and rankings can never be bought.'
+					: `${summaries.length} ${summaries.length === 1 ? 'curated list' : 'curated lists'} ranked by Bayesian-weighted rating from real reviews. A business needs at least 3 reviews to qualify, and rankings can never be bought.`}{' '}
+				<a href="/methodology" class="font-medium text-brand hover:underline">How it works →</a>
+			</p>
+		</div>
+	</section>
+
 	<div class="mx-auto max-w-[1220px] px-4 py-10 sm:px-6">
-		<nav aria-label="Breadcrumb" class="text-sm text-meta">
-			<a href="/" class="hover:text-brand">Home</a>
-			<span aria-hidden="true"> / </span>
-			<span class="text-body" aria-current="page">Best of Pakistan</span>
-		</nav>
-
-		<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-			Best of Pakistan
-		</h1>
-		<p class="mt-2 max-w-2xl text-body">
-			Every top list on this page is ranked by Bayesian-weighted rating from real
-			reviews. A business needs at least 3 reviews to qualify, and rankings can
-			never be bought. <a href="/methodology" class="font-medium text-brand hover:underline">How it works →</a>
-		</p>
-
 		{
-			combos.length === 0 ? (
-				<p class="mt-8 rounded-2xl border border-line bg-cream-soft p-6 text-body">
+			summaries.length === 0 ? (
+				<p class="rounded-2xl border border-line bg-cream-soft p-6 text-body">
 					No top lists yet — no business has collected enough reviews to rank.
 				</p>
 			) : (
-				<div class="mt-8 space-y-10">
+				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{cityOrder.map((citySlug) => {
 						const city = cityBySlug(citySlug);
-						const entries = grouped.get(citySlug) ?? [];
+						const lists = rankedByCity.get(citySlug) ?? [];
 						return (
-							<section>
-								<h2 class="text-xl font-extrabold text-ink">
-									{city?.name ?? citySlug}
-								</h2>
-								<ul class="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
-									{entries.map((combo) => {
-										const cat = categoryBySlug(combo.category);
-										const s = summaryByKey.get(`${combo.category}|${combo.city}`);
-										const totalInCombo = businesses.filter(
-											(b) => b.category === combo.category && b.city === combo.city,
-										).length;
+							<section class="rounded-2xl border border-line bg-white p-6">
+								<h2 class="text-xl font-extrabold text-ink">{city?.name ?? citySlug}</h2>
+								<ul class="mt-4 space-y-2">
+									{lists.map((s) => {
+										const cat = categoryBySlug(s.category);
 										return (
-											<li class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-												<div>
-													{s ? (
-														<a
-															href={`/best/${combo.category}-in-${combo.city}`}
-															class="font-bold text-ink hover:text-brand"
-														>
-															Best {cat?.name ?? combo.category} in{' '}
-															{city?.name ?? combo.city}
-														</a>
-													) : (
-														<span class="font-bold text-ink">
-															Best {cat?.name ?? combo.category} in{' '}
-															{city?.name ?? combo.city}
-														</span>
-													)}
-													<p class="mt-0.5 text-sm text-meta">
-														{s
-															? `${s.count} ${s.count === 1 ? 'place' : 'places'} ranked · #1 ${s.topName} (${s.topRating.toFixed(1)}★)`
-															: `${totalInCombo} ${totalInCombo === 1 ? 'listing' : 'listings'} — not enough reviews yet`}
-													</p>
-												</div>
-												{s ? (
-													<a
-														href={`/best/${combo.category}-in-${combo.city}`}
-														class="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
-													>
-														View top {s.count} →
-													</a>
-												) : (
-													<span class="rounded-full bg-pill px-4 py-2 text-sm font-medium text-meta">
-														Not enough reviews yet
+											<li>
+												<a
+													href={`/best/${s.category}-in-${s.city}`}
+													class="flex items-center justify-between gap-3 rounded-full border border-line bg-cream px-4 py-2.5 transition-all hover:-translate-y-0.5 hover:shadow-md"
+												>
+													<span class="font-semibold text-ink">
+														Best {cat?.name ?? s.category} in {city?.name ?? s.city}
 													</span>
-												)}
+													<span class="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-ink">
+														{s.count}
+													</span>
+												</a>
+												<p class="mt-1.5 px-4 text-xs text-meta">
+													#1 {s.topName} ({s.topRating.toFixed(1)}★) · {s.count}{' '}
+													{s.count === 1 ? 'place' : 'places'} ranked
+												</p>
 											</li>
 										);
 									})}
@@ -134,11 +121,33 @@ const cityOrder = CITIES.map((c) => c.slug).filter((s) => grouped.has(s));
 			)
 		}
 
-		<Pagination
-			page={page.page}
-			totalPages={page.totalPages}
-			total={page.total}
-			href={(p) => pageLink(Astro.url, p)}
-		/>
+		{
+			unrankedCombos.length > 0 && (
+				<section class="mt-10">
+					<h2 class="text-lg font-extrabold text-ink">More lists</h2>
+					<p class="mt-3 text-sm leading-relaxed text-meta">
+						These categories have listings but not enough reviews to rank yet — browse
+						the listings while reviews build up:
+					</p>
+					<p class="mt-3 text-sm leading-relaxed text-meta">
+						{unrankedCombos.map((combo, i) => {
+							const cat = categoryBySlug(combo.category);
+							const city = cityBySlug(combo.city);
+							return (
+								<>
+									{i > 0 && <span aria-hidden="true"> · </span>}
+									<a
+										href={`/${combo.category}/${combo.city}`}
+										class="text-meta underline-offset-2 hover:text-ink hover:underline"
+									>
+										Best {cat?.name ?? combo.category} in {city?.name ?? combo.city}
+									</a>
+								</>
+							);
+						})}
+					</p>
+				</section>
+			)
+		}
 	</div>
 </BaseLayout>

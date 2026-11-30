@@ -229,6 +229,36 @@ export function attachReviews(
 }
 
 // ---------------------------------------------------------------------------
+// Related-list dedupe — display only, never deletes a listing.
+// "14 Street Pizza" and "14th street pizza" are the same name once
+// ordinals ("14th" -> "14"), common words ("street" -> "st") and all
+// punctuation/spacing are stripped. The first occurrence wins.
+// ---------------------------------------------------------------------------
+
+/** Normalised name key used only to spot near-duplicate display names. */
+export function normalizeBusinessName(name: string): string {
+	let s = name.toLowerCase();
+	s = s.replace(/\b(\d+)(st|nd|rd|th)\b/g, '$1');
+	s = s.replace(/\bstreet\b/g, 'st');
+	s = s.replace(/\broad\b/g, 'rd');
+	s = s.replace(/\bavenue\b/g, 'ave');
+	s = s.replace(/&/g, 'and');
+	s = s.replace(/[^a-z0-9]/g, '');
+	return s;
+}
+
+/** Drop later items whose normalised name matches an earlier item. */
+export function dedupeBusinesses<T extends { name: string }>(items: T[]): T[] {
+	const seen = new Set<string>();
+	return items.filter((item) => {
+		const key = normalizeBusinessName(item.name);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
+// ---------------------------------------------------------------------------
 // Public API — none of these ever throw
 // ---------------------------------------------------------------------------
 

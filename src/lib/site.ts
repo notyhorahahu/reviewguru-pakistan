@@ -29,6 +29,14 @@ export const CATEGORY_COVERS: Record<string, string> = {
 	'health-medical': '/images/categories/health-medical.jpg',
 	education: '/images/categories/education.jpg',
 	services: '/images/categories/services.jpg',
+	automotive: '/images/categories/automotive.jpg',
+	'bars-nightlife': '/images/categories/bars-nightlife.jpg',
+	'courier-delivery': '/images/categories/courier-delivery.jpg',
+	'legal-services': '/images/categories/legal-services.jpg',
+	'sports-fitness': '/images/categories/sports-fitness.jpg',
+	'tours-activities': '/images/categories/tours-activities.jpg',
+	'weddings-events': '/images/categories/weddings-events.jpg',
+	professionals: '/images/categories/professionals.jpg',
 };
 
 export function categoryCover(categorySlug: string): string | null {

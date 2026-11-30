@@ -1,17 +1,20 @@
 ---
 // ReviewCard — one review on a business page.
-// The "Helpful" button is NOT a live vote in v1: there is no account or
-// voting backend yet. Clicking it increments the count only on the
-// visitor's own device, and the card says so plainly underneath.
+// Helpful voting works without a login: a vote is stored per device in
+// localStorage and restored on later visits.
 import type { Review } from '../lib/types';
 import StarRating from './StarRating.astro';
 
 interface Props {
 	review: Review;
 	businessName: string;
+	/** Stable per-device storage key, e.g. "monal-restaurant-islamabad:0". */
+	reviewKey: string;
+	/** DOM id for the "Link to this review" anchor, e.g. "review-1". */
+	anchorId: string;
 }
 
-const { review, businessName } = Astro.props;
+const { review, businessName, reviewKey, anchorId } = Astro.props;
 
 function relativeDate(iso: string): string {
 	const d = new Date(`${iso}T00:00:00`);
@@ -25,6 +28,14 @@ function relativeDate(iso: string): string {
 	if (months < 12) return months === 1 ? '1 month ago' : `${months} months ago`;
 	const years = Math.floor(months / 12);
 	return years === 1 ? '1 year ago' : `${years} years ago`;
+}
+
+/** Initials for the avatar circle, e.g. "Muhammad R" -> "MR". */
+function initials(name: string): string {
+	const parts = name.trim().split(/\s+/).filter(Boolean);
+	const first = parts[0]?.[0] ?? '';
+	const second = parts[1]?.[0] ?? '';
+	return (first + second).toUpperCase() || '?';
 }
 
 const rel = relativeDate(review.createdAt);
@@ -44,55 +55,89 @@ const sourceLabel =
 		: 'Review on ReviewGuru Pakistan';
 ---
 
-<article class="rounded-2xl border border-line bg-white p-5">
+<article
+	id={anchorId}
+	class="review-item scroll-mt-24 rounded-2xl border border-line bg-white p-5"
+	data-created={review.createdAt}
+	data-rating={review.rating}
+	data-helpful={review.helpfulCount}
+>
 	<div class="flex items-start justify-between gap-4">
-		<div>
-			<p class="font-bold text-ink">{review.reviewerName}</p>
-			<p class="mt-0.5 text-sm text-meta">
-				Reviewed <span class="font-medium text-body">{businessName}</span> ·{' '}
-				<time datetime={review.createdAt} title={review.createdAt}>{rel}</time>
-			</p>
+		<div class="flex items-start gap-3">
+			<span
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-white"
+				aria-hidden="true"
+			>
+				{initials(review.reviewerName)}
+			</span>
+			<div>
+				<p class="font-bold text-ink">{review.reviewerName}</p>
+				<p class="mt-0.5 text-sm text-meta">
+					Reviewed <span class="font-medium text-body">{businessName}</span> ·{' '}
+					<time datetime={review.createdAt} title={review.createdAt}>{rel}</time>
+				</p>
+			</div>
 		</div>
 		<StarRating rating={review.rating} size={15} />
 	</div>
 
-	{review.title && <h3 class="mt-3 font-bold text-ink">{review.title}</h3>}
+	{review.title && <h3 class="mt-3 text-base font-bold text-ink">{review.title}</h3>}
 	<p class="mt-2 text-[15px] leading-relaxed text-body">{review.body}</p>
 
 	{
 		subRatings.length > 0 && (
-			<dl class="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-line pt-4 text-sm">
+			<div class="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
 				{subRatings.map((s) => (
-					<div class="flex items-center gap-2">
-						<dt class="text-meta">{s.label}</dt>
-						<dd class="font-semibold text-ink">{s.value}/5</dd>
-					</div>
+					<span class="rounded-full bg-cream-soft px-3 py-1 text-sm font-semibold text-ink">
+						{s.label} {s.value}
+					</span>
 				))}
-			</dl>
+			</div>
 		)
 	}
 
 	<div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-		<div>
-			<button
-				type="button"
-				class="helpful-btn rounded-full border border-line px-3.5 py-1.5 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:opacity-70"
-				data-count={review.helpfulCount}
-			>
-				Helpful (<span class="helpful-count">{review.helpfulCount}</span>)
-			</button>
-			<p class="mt-1.5 text-xs text-meta">
-				Helpful votes are not saved yet — this count only changes on your device.
-			</p>
+		<button
+			type="button"
+			class="helpful-btn rounded-full border border-line px-3.5 py-1.5 text-sm font-medium text-body transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:border-brand disabled:bg-cream-soft disabled:font-semibold disabled:text-brand"
+			data-key={reviewKey}
+			data-base={review.helpfulCount}
+			aria-pressed="false"
+		>
+			Helpful (<span class="helpful-count">{review.helpfulCount}</span>)
+		</button>
+		<div class="flex items-center gap-3 text-xs text-meta">
+			<a href={`#${anchorId}`} class="font-medium hover:text-brand hover:underline">
+				Link to this review
+			</a>
+			<span aria-hidden="true">·</span>
+			<span>{sourceLabel}</span>
 		</div>
-		<p class="text-xs text-meta">{sourceLabel}</p>
 	</div>
 </article>
 
 <script>
-	// One-time guard: the component can appear many times on a page.
+	// Helpful votes, per device, no login needed. One-time guard: the
+	// component can appear many times on a page.
 	if (!(window as unknown as { __rgHelpfulBound?: boolean }).__rgHelpfulBound) {
 		(window as unknown as { __rgHelpfulBound: boolean }).__rgHelpfulBound = true;
+		const KEY_PREFIX = 'rg-helpful:';
+		// Restore votes from earlier visits.
+		document.querySelectorAll('.helpful-btn').forEach((btn) => {
+			const key = btn.getAttribute('data-key');
+			const base = Number(btn.getAttribute('data-base') ?? '0');
+			if (!key) return;
+			try {
+				if (localStorage.getItem(KEY_PREFIX + key) === '1') {
+					const countEl = btn.querySelector('.helpful-count');
+					if (countEl) countEl.textContent = String(base + 1);
+					btn.setAttribute('disabled', '');
+					btn.setAttribute('aria-pressed', 'true');
+				}
+			} catch {
+				// Storage unavailable — the button still works for this visit.
+			}
+		});
 		document.addEventListener('click', (event) => {
 			const btn = (event.target as HTMLElement).closest('.helpful-btn');
 			if (!btn || btn.hasAttribute('disabled')) return;
@@ -102,6 +147,14 @@ const sourceLabel =
 			countEl.textContent = String(next);
 			btn.setAttribute('disabled', '');
 			btn.setAttribute('aria-pressed', 'true');
+			const key = btn.getAttribute('data-key');
+			if (key) {
+				try {
+					localStorage.setItem(KEY_PREFIX + key, '1');
+				} catch {
+					// Storage unavailable — the count still updated for this visit.
+				}
+			}
 		});
 	}
 </script>

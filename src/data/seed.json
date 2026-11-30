@@ -11,7 +11,7 @@
       "phone": "+92 51 2898044",
       "website": null,
       "description": "Monal reopened on 13 March 2026 as a rooftop restaurant on the Mall of IMARAT Tower 1, after the original Pir Sohawa Road restaurant was demolished in September 2024. Known for Pakistani and continental dishes, barbecue and panoramic city views from the 13th floor.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/monal-restaurant-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://explorepakistan.live/destinations/guides/monal-restaurant-islamabad"
@@ -27,7 +27,7 @@
       "phone": "+92 51 111 133 133",
       "website": "https://www.serenahotels.com",
       "description": "Five-star hotel near the Convention Centre in G-5/1, with landscaped gardens, several restaurants and event facilities.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/islamabad-serena-hotel.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://www.serenahotels.com"
@@ -43,7 +43,7 @@
       "phone": "+92 51 2826121",
       "website": "https://www.marriott.com/en-us/hotels/isbpk-islamabad-marriott-hotel/overview/",
       "description": "Five-star hotel on Aga Khan Road with rooms, dining and conference facilities in the heart of the capital.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/islamabad-marriott-hotel.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://www.marriott.com/en-us/hotels/isbpk-islamabad-marriott-hotel/overview/"
@@ -123,7 +123,7 @@
       "phone": "+92 51 8483040",
       "website": "https://thecentaurusmall.com/",
       "description": "Large shopping mall on Jinnah Avenue with retail stores, a food court and a cinema.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/the-centaurus-mall-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://www.icci.pk/listing/centaurus-mall/"
@@ -139,7 +139,7 @@
       "phone": "+92 51 8464646",
       "website": "https://www.shifa.com.pk",
       "description": "Major private tertiary-care hospital in H-8/4 offering specialist clinics, diagnostics and emergency services.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/shifa-international-hospital-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://shifa.com.pk/virtual-tour"
@@ -219,7 +219,7 @@
       "phone": "+92 51 2348097",
       "website": "http://www.savourfoods.com.pk/",
       "description": "Famous budget eatery in Blue Area known for chicken pulao served with shami kebab and raita, popular for quick lunches.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/savour-foods-blue-area-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2674211/savour-foods-islamabad"
@@ -235,7 +235,7 @@
       "phone": "+92 300 9472407",
       "website": null,
       "description": "Rooftop restaurant in a historic haveli on Fort Road near Badshahi Mosque, with art-filled interiors, a lift to the terrace and Pakistani dishes.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/coocos-den-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2670136/coocos-den"
@@ -251,7 +251,7 @@
       "phone": "+92 300 8414899",
       "website": "http://www.haveli.com.pk/",
       "description": "Landmark rooftop restaurant in the 200-year-old Haveli Khalil Khan opposite Badshahi Mosque, serving Mughlai and Pakistani barbecue with panoramic views of the mosque and Lahore Fort.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/haveli-restaurant-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2670137/haveli-restaurant"
@@ -283,7 +283,7 @@
       "phone": "+92 311 1101047",
       "website": "https://village.saltnpepper.com.pk/",
       "description": "Village-themed restaurant on MM Alam Road offering a large live Pakistani buffet with BBQ, karahi, handi and desserts in a rustic, family-friendly setting.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/saltn-pepper-village-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2670162"
@@ -315,7 +315,7 @@
       "phone": "+92 302 4029001",
       "website": "https://phajjasiripaye.store",
       "description": "Siri paye specialist in the Walled City serving since 1953, open around the clock, famous for slow-cooked paye with naan and kulcha.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/phajja-siri-paye-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/4085705"
@@ -347,7 +347,7 @@
       "phone": "+92 42 111 505 505",
       "website": "https://www.pchotels.com",
       "description": "Five-star hotel on The Mall with rooms, restaurants, a pool and conference facilities.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/pearl-continental-hotel-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://pk.asiafirms.com/punjab/pearl-continental-hotel-lahore-67639.html"
@@ -379,7 +379,7 @@
       "phone": "+92 42 32592000",
       "website": null,
       "description": "One of Lahore's largest shopping malls in Johar Town with retail brands, a food court and a cinema.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/emporium-mall-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://www.graana.com/blog/shopping-malls-in-lahore/"
@@ -411,7 +411,7 @@
       "phone": "+92 42 3590 5000",
       "website": "https://shaukatkhanum.org.pk",
       "description": "Specialist cancer hospital and research centre in Johar Town providing diagnosis, treatment and care.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/shaukat-khanum-hospital-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://shaukatkhanum.org.pk/contact-us/"
@@ -491,7 +491,7 @@
       "phone": "+92 42 111 232 266",
       "website": "https://www.beaconhouse.net",
       "description": "One of Pakistan's largest private school networks; its head office is on Gurumangat Road, Gulberg III, Lahore.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/beaconhouse-school-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://bssweb.kinsta.cloud/"
@@ -507,7 +507,7 @@
       "phone": "+92 311 1122103",
       "website": "http://spicebazaar.pk/",
       "description": "Fine-dining restaurant off MM Alam Road serving Pakistani and continental cuisine, known for its iftar buffet, garden seating and large group dinners.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/spice-bazaar-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2084163/spice-bazaar"
@@ -571,7 +571,7 @@
       "phone": "+92 21 111 111 001",
       "website": null,
       "description": "Open-air seaside restaurant at Do Darya serving Pakistani barbecue, steaks and seafood with views over the Arabian Sea.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/kolachi-restaurant-karachi.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/8052270"
@@ -603,7 +603,7 @@
       "phone": "+92 21 111 926 337",
       "website": "http://www.xanders.pk/",
       "description": "Popular cafe-restaurant on Tipu Sultan Road known for Babar's Pasta, brick-oven pizzas, breakfast and Almond Crusted Chicken.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/xanders-karachi.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://wanderlog.com/place/details/2847380"
@@ -731,7 +731,7 @@
       "phone": null,
       "website": null,
       "description": "Large seafront shopping mall in Clifton with retail stores, a food court and a cinema.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/dolmen-mall-clifton-karachi.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://saleboard.pk/promotion/charcoal-price-drop-sale-featuring-20-and-30-off-stock-2026-july"
@@ -763,7 +763,7 @@
       "phone": "+92 21 34930051",
       "website": "https://hospitals.aku.edu/",
       "description": "Leading private teaching hospital on Stadium Road offering specialist clinics, diagnostics, surgery and emergency care.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/aga-khan-university-hospital-karachi.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "https://heypakistani.com/best-hospital-in-karachi/"
@@ -35467,7 +35467,7 @@
       "phone": null,
       "website": null,
       "description": "A educational institution in Lahore.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/aitchison-college-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "OpenStreetMap node/272381690"
@@ -35963,7 +35963,7 @@
       "phone": null,
       "website": null,
       "description": "A educational institution in Lahore.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/punjab-university-centre-for-undergraduate-studies-lahore.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "OpenStreetMap node/4262475390"

@@ -1,0 +1,27 @@
+# ReviewGuru Pakistan
+
+> Honest reviews of restaurants, hotels, cafés, clinics, shops and services across Pakistan — ranked by what real visitors said, not by who paid.
+
+- Site: https://reviewguru-pakistan.vercel.app/
+- Coverage: more than 23,000 businesses listed, starting with Lahore, Karachi, Islamabad and Rawalpindi.
+- Rankings: Bayesian-weighted average, minimum 3 reviews to qualify. Rankings can never be bought.
+- Reviews: every review shows its source (written on this site, or imported from Google Maps and rewritten).
+
+## Key pages
+
+- [Best of Pakistan](https://reviewguru-pakistan.vercel.app/best): curated ranked lists by category and city.
+- [All categories](https://reviewguru-pakistan.vercel.app/categories): every category, with real listing counts.
+- [Browse all listings](https://reviewguru-pakistan.vercel.app/browse): A to Z directory.
+- [How rankings work](https://reviewguru-pakistan.vercel.app/methodology): methodology, trust and safety.
+- [About](https://reviewguru-pakistan.vercel.app/about): what the site does and where listing data comes from.
+
+## Machine-readable resources
+
+- [Sitemap](https://reviewguru-pakistan.vercel.app/sitemap-index.xml)
+- [Reviews RSS](https://reviewguru-pakistan.vercel.app/reviews.xml)
+- [robots.txt](https://reviewguru-pakistan.vercel.app/robots.txt)
+- [Developers](https://reviewguru-pakistan.vercel.app/developers)
+
+## Listing data
+
+Listing data includes data from OpenStreetMap, available under the Open Database License (ODbL). Attribution: © OpenStreetMap contributors.

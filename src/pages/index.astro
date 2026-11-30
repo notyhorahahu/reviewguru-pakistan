@@ -7,7 +7,6 @@ export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BusinessCard from '../components/BusinessCard.astro';
 import CategoryIcon from '../components/CategoryIcon.astro';
-import StarRating from '../components/StarRating.astro';
 import {
 	getBusinesses,
 	getNewlyAdded,
@@ -15,15 +14,37 @@ import {
 	getTopRated,
 } from '../lib/content';
 import { CATEGORIES, CITIES, categoryBySlug, cityBySlug } from '../data/taxonomy';
-import { categoryCover, formatDate, getBestListSummaries } from '../lib/site';
+import { formatDate, getBestListSummaries } from '../lib/site';
 
 const stats = await getStats();
 const [allBusinesses, topLahore, newlyAdded, bestLists] = await Promise.all([
 	getBusinesses(),
 	getTopRated('lahore', 6),
-	getNewlyAdded(8),
+	getNewlyAdded(12),
 	getBestListSummaries(),
 ]);
+
+// Category×city combos that have listings but no ranked list yet —
+// shown on the homepage only as small de-emphasised text links.
+const rankedKeys = new Set(bestLists.map((l) => `${l.category}|${l.city}`));
+const unrankedCombos: Array<{ category: string; city: string }> = [];
+for (const b of allBusinesses) {
+	const key = `${b.category}|${b.city}`;
+	if (rankedKeys.has(key)) continue;
+	if (!unrankedCombos.some((c) => c.category === b.category && c.city === b.city)) {
+		unrankedCombos.push({ category: b.category, city: b.city });
+	}
+}
+unrankedCombos.sort((a, b) => {
+	const cityCmp = (cityBySlug(a.city)?.name ?? a.city).localeCompare(
+		cityBySlug(b.city)?.name ?? b.city,
+	);
+	return cityCmp !== 0
+		? cityCmp
+		: (categoryBySlug(a.category)?.name ?? a.category).localeCompare(
+				categoryBySlug(b.category)?.name ?? b.category,
+			);
+});
 
 // Businesses per category (real counts, for the tiles).
 const perCategory = new Map<string, number>();
@@ -42,8 +63,11 @@ const launchCities = CITIES.filter((c) => c.launch);
 	<!-- Hero -->
 	<section class="bg-cream">
 		<div class="mx-auto max-w-[1220px] px-4 py-14 sm:px-6 sm:py-20">
+			<p class="mx-auto w-fit rounded-full border border-line bg-white px-4 py-1.5 text-sm font-medium text-body">
+				🇵🇰 Pakistan · Updated today
+			</p>
 			<h1
-				class="mx-auto max-w-3xl text-center text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-5xl"
+				class="mx-auto mt-5 max-w-3xl text-center text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-5xl"
 			>
 				Find the <span class="text-brand">best</span> in Pakistan.
 			</h1>
@@ -88,15 +112,12 @@ const launchCities = CITIES.filter((c) => c.launch);
 				</button>
 			</form>
 
-			<!-- Real stats strip -->
+			<!-- Real stats strip — businesses + cities only. The review
+			     count is deliberately not shown here, and no number is invented. -->
 			<div class="mx-auto mt-10 flex max-w-2xl flex-wrap items-center justify-center gap-x-10 gap-y-3 text-center">
 				<div>
 					<p class="text-2xl font-extrabold text-ink">{stats.totalBusinesses.toLocaleString('en-US')}</p>
 					<p class="text-sm text-meta">businesses listed</p>
-				</div>
-				<div>
-					<p class="text-2xl font-extrabold text-ink">{stats.totalReviews.toLocaleString('en-US')}</p>
-					<p class="text-sm text-meta">reviews</p>
 				</div>
 				<div>
 					<p class="text-2xl font-extrabold text-ink">{stats.totalCities}</p>
@@ -106,52 +127,31 @@ const launchCities = CITIES.filter((c) => c.launch);
 		</div>
 	</section>
 
-	<!-- Professional directories teaser -->
+	<!-- Professional directories teaser — compact text links -->
 	<section class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6">
 		<h2 class="text-2xl font-extrabold tracking-tight text-ink">Find a professional</h2>
 		<p class="mt-1 text-body">
 			Doctors, lawyers and tutors, listed the same honest way as every business.
 		</p>
-		<div class="mt-6 grid gap-4 sm:grid-cols-3">
-			<a
-				href="/doctors"
-				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
-			>
-				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
-					<CategoryIcon icon="stethoscope" size={26} />
-				</span>
-				<h3 class="mt-4 text-lg font-bold text-ink">Doctors</h3>
-				<p class="mt-1 text-sm leading-relaxed text-body">
-					Find doctors by specialty and city — cardiologists, dermatologists, surgeons and more.
+		<div class="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-3">
+			<div>
+				<a href="/doctors" class="text-base font-bold text-ink hover:underline hover:underline-offset-4">Doctors →</a>
+				<p class="mt-1 text-sm leading-relaxed text-meta">
+					Find doctors by specialty and city.
 				</p>
-				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse doctors →</span>
-			</a>
-			<a
-				href="/lawyers"
-				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
-			>
-				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
-					<CategoryIcon icon="scale" size={26} />
-				</span>
-				<h3 class="mt-4 text-lg font-bold text-ink">Lawyers</h3>
-				<p class="mt-1 text-sm leading-relaxed text-body">
-					Find lawyers by practice area — corporate, family, criminal, property and more.
+			</div>
+			<div>
+				<a href="/lawyers" class="text-base font-bold text-ink hover:underline hover:underline-offset-4">Lawyers →</a>
+				<p class="mt-1 text-sm leading-relaxed text-meta">
+					Find lawyers by practice area.
 				</p>
-				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse lawyers →</span>
-			</a>
-			<a
-				href="/tutors"
-				class="rounded-2xl border border-line bg-white p-6 transition-all hover:-translate-y-0.5 hover:shadow-lg"
-			>
-				<span class="flex h-12 w-12 items-center justify-center rounded-2xl bg-cream-soft">
-					<CategoryIcon icon="graduation-cap" size={26} />
-				</span>
-				<h3 class="mt-4 text-lg font-bold text-ink">Tutors</h3>
-				<p class="mt-1 text-sm leading-relaxed text-body">
-					Find tutors by subject — mathematics, physics, English, computer science and more.
+			</div>
+			<div>
+				<a href="/tutors" class="text-base font-bold text-ink hover:underline hover:underline-offset-4">Tutors →</a>
+				<p class="mt-1 text-sm leading-relaxed text-meta">
+					Find tutors by subject.
 				</p>
-				<span class="mt-3 inline-block text-sm font-semibold text-brand">Browse tutors →</span>
-			</a>
+			</div>
 		</div>
 	</section>
 
@@ -171,10 +171,10 @@ const launchCities = CITIES.filter((c) => c.launch);
 					return (
 						<a
 							href={`/${cat.slug}/${firstCity.slug}`}
-							class="rounded-2xl border border-line bg-white p-5 transition-all hover:-translate-y-0.5 hover:shadow-lg"
+							class="rounded-2xl border border-line bg-cream p-5 transition-all hover:-translate-y-0.5 hover:shadow-lg"
 						>
-							<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-cream-soft">
-								<CategoryIcon icon={cat.icon} size={24} />
+							<span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white shadow-sm">
+								<CategoryIcon icon={cat.icon} size={26} />
 							</span>
 							<h3 class="mt-3 font-bold text-ink">{cat.name}</h3>
 							<p class="mt-0.5 text-sm text-meta">
@@ -219,62 +219,67 @@ const launchCities = CITIES.filter((c) => c.launch);
 		}
 	</section>
 
-	<!-- Best of Pakistan -->
+	<!-- Best of Pakistan — cream panel, compact pill rows with the
+	     ranked count right-aligned. No photos here, so no image is
+	     reused. Lists without enough reviews are small text links
+	     below, never full rows. -->
 	{
-		bestLists.length > 0 && (
+		(bestLists.length > 0 || unrankedCombos.length > 0) && (
 			<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
-				<div class="flex items-end justify-between gap-4">
-					<h2 class="text-2xl font-extrabold tracking-tight text-ink">Best of Pakistan</h2>
-					<a href="/best" class="shrink-0 text-sm font-semibold text-brand hover:underline">
-						All top lists →
-					</a>
-				</div>
-				<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{bestLists.map((list) => {
-						const cat = categoryBySlug(list.category);
-						const city = cityBySlug(list.city);
-						const cover = categoryCover(list.category);
-						return (
-							<a
-								href={`/best/${list.category}-in-${list.city}`}
-								class="group overflow-hidden rounded-2xl border border-line bg-white transition-all hover:-translate-y-0.5 hover:shadow-lg"
-							>
-								{cover ? (
-									<img
-										src={cover}
-										alt=""
-										loading="lazy"
-										class="aspect-[16/7] w-full object-cover"
-									/>
-								) : (
-									<div class="flex aspect-[16/7] w-full items-center justify-center bg-cream-soft">
-										<CategoryIcon icon={cat?.icon ?? 'compass'} size={30} />
-									</div>
-								)}
-								<div class="p-5">
-									<h3 class="text-lg font-bold text-ink group-hover:text-brand">
-										Best {cat?.name ?? list.category} in {city?.name ?? list.city}
-									</h3>
-									<p class="mt-1.5 flex items-center gap-1.5 text-sm text-body">
-										<StarRating rating={list.topRating} size={14} />
+				<div class="rounded-3xl bg-cream p-6 sm:p-8">
+					<div class="flex items-end justify-between gap-4">
+						<h2 class="text-2xl font-extrabold tracking-tight text-ink">Best of Pakistan</h2>
+						<a href="/best" class="shrink-0 text-sm font-semibold text-brand hover:underline">
+							All top lists →
+						</a>
+					</div>
+					{bestLists.length > 0 && (
+						<div class="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+							{bestLists.map((list) => {
+								const cat = categoryBySlug(list.category);
+								const city = cityBySlug(list.city);
+								return (
+									<a
+										href={`/best/${list.category}-in-${list.city}`}
+										class="flex items-center justify-between gap-3 rounded-full border border-line bg-white px-5 py-3.5 transition-all hover:-translate-y-0.5 hover:shadow-md"
+									>
 										<span class="font-semibold text-ink">
-											{list.topRating.toFixed(1)}
+											Best {cat?.name ?? list.category} in {city?.name ?? list.city}
 										</span>
-										<span class="text-meta">· #1 {list.topName}</span>
-									</p>
-									<p class="mt-2 text-sm text-meta">
-										{list.count} {list.count === 1 ? 'place' : 'places'} ranked
-									</p>
-								</div>
-							</a>
-						);
-					})}
+										<span class="shrink-0 rounded-full bg-cream px-2.5 py-0.5 text-sm font-bold text-ink">
+											{list.count}
+										</span>
+									</a>
+								);
+							})}
+						</div>
+					)}
+					{unrankedCombos.length > 0 && (
+						<p class="mt-6 text-sm leading-relaxed text-meta">
+							<span class="font-semibold text-body">More lists: </span>
+							{unrankedCombos.map((combo, i) => {
+								const cat = categoryBySlug(combo.category);
+								const city = cityBySlug(combo.city);
+								return (
+									<>
+										{i > 0 && <span aria-hidden="true"> · </span>}
+										<a
+											href={`/${combo.category}/${combo.city}`}
+											class="text-meta underline-offset-2 hover:text-ink hover:underline"
+										>
+											Best {cat?.name ?? combo.category} in {city?.name ?? combo.city}
+										</a>
+									</>
+								);
+							})}
+						</p>
+					)}
 				</div>
 			</section>
 		)
 	}
 
-	<!-- Newly added -->
+	<!-- Newly added — dense plain text list, no photos -->
 	<section class="mx-auto max-w-[1220px] px-4 pb-12 sm:px-6">
 		<div class="flex items-end justify-between gap-4">
 			<h2 class="text-2xl font-extrabold tracking-tight text-ink">Newly added</h2>
@@ -284,14 +289,21 @@ const launchCities = CITIES.filter((c) => c.launch);
 		</div>
 		{
 			newlyAdded.length > 0 ? (
-				<div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-					{newlyAdded.map((b) => (
-						<div>
-							<BusinessCard business={b} />
-							<p class="mt-2 px-1 text-xs text-meta">Added {formatDate(b.addedDate)}</p>
-						</div>
-					))}
-				</div>
+				<ul class="mt-6 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+					{newlyAdded.map((b) => {
+						const cat = categoryBySlug(b.category);
+						return (
+							<li class="border-b border-line py-3">
+								<a href={`/biz/${b.slug}`} class="font-semibold text-ink hover:underline hover:underline-offset-2">
+									{b.name}
+								</a>
+								<p class="mt-0.5 text-sm text-meta">
+									{cat?.name ?? b.category} · {b.cityName} · Added {formatDate(b.addedDate)}
+								</p>
+							</li>
+						);
+					})}
+				</ul>
 			) : (
 				<p class="mt-6 rounded-2xl border border-line bg-cream-soft p-6 text-body">
 					No listings yet.
@@ -300,28 +312,28 @@ const launchCities = CITIES.filter((c) => c.launch);
 		}
 	</section>
 
-	<!-- Trust strip -->
+	<!-- Trust strip — three white bordered cards -->
 	<section class="border-t border-line bg-cream">
 		<div class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6">
 			<h2 class="text-center text-2xl font-extrabold tracking-tight text-ink">
 				Built on honest reviews
 			</h2>
-			<div class="mt-8 grid gap-6 text-center sm:grid-cols-3">
-				<div>
+			<div class="mt-8 grid gap-6 sm:grid-cols-3">
+				<div class="rounded-2xl border border-line bg-white p-6 text-center">
 					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">1</p>
 					<h3 class="mt-3 font-bold text-ink">Find</h3>
 					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
 						Search real businesses in your city and see how they actually rank.
 					</p>
 				</div>
-				<div>
+				<div class="rounded-2xl border border-line bg-white p-6 text-center">
 					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">2</p>
 					<h3 class="mt-3 font-bold text-ink">Review</h3>
 					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
 						Share what you experienced — good or bad — so the next visitor knows.
 					</p>
 				</div>
-				<div>
+				<div class="rounded-2xl border border-line bg-white p-6 text-center">
 					<p class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand text-lg font-extrabold text-white">3</p>
 					<h3 class="mt-3 font-bold text-ink">Trust</h3>
 					<p class="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-body">
@@ -330,9 +342,9 @@ const launchCities = CITIES.filter((c) => c.launch);
 				</div>
 			</div>
 			<p class="mt-8 text-center text-sm text-meta">
-				<a href="/methodology" class="font-semibold text-brand hover:underline">How rankings work</a>
+				<a href="/methodology" class="font-semibold text-ink hover:underline">How rankings work</a>
 				{' · '}
-				<a href="/about" class="font-semibold text-brand hover:underline">About ReviewGuru Pakistan</a>
+				<a href="/about" class="font-semibold text-ink hover:underline">About ReviewGuru Pakistan</a>
 			</p>
 		</div>
 	</section>

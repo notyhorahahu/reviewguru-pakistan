@@ -1,17 +1,19 @@
 ---
-// ReviewGuru Pakistan — site footer (DARK, Kalu's theme, 30 Nov 2026).
+// ReviewGuru Pakistan — site footer (LIGHT).
 // Every link points to a real page: /about, /methodology, /privacy,
 // /terms, /content-policy and /contact are built; the /best,
 // /categories, /doctors, /lawyers, /tutors, /browse and
-// /{category}/{city} routes are data pages. Where v1 has no dedicated
-// page, the link goes to the closest real page — never to a 404.
+// /{category}/{city} routes are data pages; /developers, /llms.txt
+// and /reviews.xml are real machine-readable resources. Where v1 has
+// no dedicated page, the link goes to the closest real page — never
+// to a 404.
 // OSM attribution (ODbL): listing data includes OpenStreetMap data.
 ---
 
-<footer class="bg-footer text-white">
+<footer class="border-t border-line bg-white">
 	<div class="mx-auto max-w-[1220px] px-4 py-12 sm:px-6">
 		<div class="grid grid-cols-2 gap-10 md:grid-cols-3 lg:grid-cols-6">
-			<div class="col-span-2 md:col-span-3 lg:col-span-2">
+			<div class="col-span-2 md:col-span-3 lg:col-span-1">
 				<a href="/" class="flex items-center gap-2" aria-label="ReviewGuru Pakistan — home">
 					<span
 						class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand"
@@ -23,119 +25,127 @@
 							></path>
 						</svg>
 					</span>
-					<span class="text-[18px] font-bold leading-none tracking-tight">
-						<span class="text-white">Review</span><span class="text-brand-500">Guru</span>
+					<span class="text-[18px] font-bold leading-none">
+						<span class="text-ink">Review</span>{' '}
+						<span class="text-brand">Guru</span>
 					</span>
 				</a>
-				<p class="mt-4 max-w-xs text-sm leading-relaxed text-white/70">
+				<p class="mt-4 max-w-xs text-sm leading-relaxed text-meta">
 					Read and share honest reviews of restaurants, hotels, and businesses across
 					Pakistan.
 				</p>
 			</div>
 
 			<nav aria-label="Explore">
-				<h3 class="text-sm font-semibold text-white">Explore</h3>
-				<ul class="mt-4 space-y-2.5 text-sm text-white/70">
-					<li><a href="/best" class="transition-colors hover:text-white">Best of Pakistan</a></li>
-					<li><a href="/best" class="transition-colors hover:text-white">Best of 2026 awards</a></li>
+				<h3 class="text-sm font-semibold text-ink">Explore</h3>
+				<ul class="mt-4 space-y-2.5 text-sm text-body">
+					<li><a href="/best" class="text-body transition-colors hover:text-ink">Best of Pakistan</a></li>
 					<li>
-						<a href="/restaurants/lahore" class="transition-colors hover:text-white"
+						<a href="/restaurants/lahore" class="text-body transition-colors hover:text-ink"
 							>Lahore restaurants</a
 						>
 					</li>
 					<li>
-						<a href="/categories" class="transition-colors hover:text-white">All categories</a>
+						<a href="/categories" class="text-body transition-colors hover:text-ink">All categories</a>
 					</li>
-					<li><a href="/browse" class="transition-colors hover:text-white">Cities</a></li>
-					<li><a href="/best" class="transition-colors hover:text-white">Top rated</a></li>
-					<li><a href="/browse" class="transition-colors hover:text-white">Newly added</a></li>
-					<li><a href="/browse" class="transition-colors hover:text-white">A to Z directory</a></li>
+					<li><a href="/browse" class="text-body transition-colors hover:text-ink">Cities</a></li>
+					<li><a href="/best" class="text-body transition-colors hover:text-ink">Top rated</a></li>
+					<li><a href="/browse" class="text-body transition-colors hover:text-ink">Newly added</a></li>
+					<li><a href="/browse" class="text-body transition-colors hover:text-ink">A to Z directory</a></li>
 				</ul>
 			</nav>
 
 			<nav aria-label="Professionals">
-				<h3 class="text-sm font-semibold text-white">Professionals</h3>
-				<ul class="mt-4 space-y-2.5 text-sm text-white/70">
+				<h3 class="text-sm font-semibold text-ink">Professionals</h3>
+				<ul class="mt-4 space-y-2.5 text-sm text-body">
 					<li>
-						<a href="/doctors" class="transition-colors hover:text-white">Doctors by specialty</a>
+						<a href="/doctors" class="text-body transition-colors hover:text-ink">Doctors by specialty</a>
 					</li>
 					<li>
-						<a href="/doctors?specialty=Dermatologist" class="transition-colors hover:text-white"
+						<a href="/doctors?specialty=Dermatologist" class="text-body transition-colors hover:text-ink"
 							>Dermatologists</a
 						>
 					</li>
 					<li>
-						<a href="/doctors?specialty=Physician" class="transition-colors hover:text-white"
+						<a href="/doctors?specialty=Physician" class="text-body transition-colors hover:text-ink"
 							>Physicians</a
 						>
 					</li>
-					<li><a href="/lawyers" class="transition-colors hover:text-white">Lawyers</a></li>
+					<li><a href="/lawyers" class="text-body transition-colors hover:text-ink">Lawyers</a></li>
 					<li>
-						<a href="/tutors" class="transition-colors hover:text-white">Tutors &amp; tuition</a>
+						<a href="/tutors" class="text-body transition-colors hover:text-ink">Tutors &amp; tuition</a>
 					</li>
 				</ul>
 			</nav>
 
 			<nav aria-label="For business">
-				<h3 class="text-sm font-semibold text-white">For business</h3>
-				<ul class="mt-4 space-y-2.5 text-sm text-white/70">
+				<h3 class="text-sm font-semibold text-ink">For business</h3>
+				<ul class="mt-4 space-y-2.5 text-sm text-body">
 					<li>
-						<a href="/contact" class="transition-colors hover:text-white"
+						<a href="/contact" class="text-body transition-colors hover:text-ink"
 							>Get your business listed</a
 						>
 					</li>
 					<li>
-						<a href="/contact" class="transition-colors hover:text-white">Claim a listing</a>
+						<a href="/contact" class="text-body transition-colors hover:text-ink">Claim a listing</a>
 					</li>
-					<li><a href="/contact" class="transition-colors hover:text-white">Pricing</a></li>
+					<li><a href="/contact" class="text-body transition-colors hover:text-ink">Pricing</a></li>
 					<li>
-						<a href="/content-policy" class="transition-colors hover:text-white">Guidelines</a>
+						<a href="/content-policy" class="text-body transition-colors hover:text-ink">Guidelines</a>
 					</li>
 				</ul>
 			</nav>
 
 			<nav aria-label="About">
-				<h3 class="text-sm font-semibold text-white">About</h3>
-				<ul class="mt-4 space-y-2.5 text-sm text-white/70">
+				<h3 class="text-sm font-semibold text-ink">About</h3>
+				<ul class="mt-4 space-y-2.5 text-sm text-body">
 					<li>
-						<a href="/about" class="transition-colors hover:text-white"
+						<a href="/about" class="text-body transition-colors hover:text-ink"
 							>About ReviewGuru Pakistan</a
 						>
 					</li>
 					<li>
-						<a href="/methodology" class="transition-colors hover:text-white">How it works</a>
+						<a href="/methodology" class="text-body transition-colors hover:text-ink">How it works</a>
 					</li>
 					<li>
-						<a href="/methodology" class="transition-colors hover:text-white">Trust &amp; safety</a>
+						<a href="/methodology" class="text-body transition-colors hover:text-ink">Trust &amp; safety</a>
 					</li>
-					<li><a href="/contact" class="transition-colors hover:text-white">Contact</a></li>
+					<li><a href="/contact" class="text-body transition-colors hover:text-ink">Contact</a></li>
 				</ul>
 			</nav>
 
 			<nav aria-label="Developers and legal">
-				<h3 class="text-sm font-semibold text-white">Developers &amp; legal</h3>
-				<ul class="mt-4 space-y-2.5 text-sm text-white/70">
-					<li><a href="/terms" class="transition-colors hover:text-white">Terms of use</a></li>
+				<h3 class="text-sm font-semibold text-ink">Developers &amp; legal</h3>
+				<ul class="mt-4 space-y-2.5 text-sm text-body">
 					<li>
-						<a href="/privacy" class="transition-colors hover:text-white">Privacy policy</a>
+						<a href="/developers" class="text-body transition-colors hover:text-ink">API &amp; MCP server</a>
+					</li>
+					<li><a href="/llms.txt" class="text-body transition-colors hover:text-ink">LLM manifest</a></li>
+					<li><a href="/reviews.xml" class="text-body transition-colors hover:text-ink">Reviews RSS</a></li>
+					<li><a href="/terms" class="text-body transition-colors hover:text-ink">Terms of use</a></li>
+					<li>
+						<a href="/privacy" class="text-body transition-colors hover:text-ink">Privacy policy</a>
 					</li>
 					<li>
-						<a href="/content-policy" class="transition-colors hover:text-white">Content policy</a>
+						<a href="/privacy#cookies" class="text-body transition-colors hover:text-ink">Cookie policy</a>
+					</li>
+					<li>
+						<a href="/content-policy" class="text-body transition-colors hover:text-ink">Content policy</a>
 					</li>
 				</ul>
 			</nav>
 		</div>
 
 		<div
-			class="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-sm text-white/60 sm:flex-row sm:items-center sm:justify-between"
+			class="mt-12 flex flex-col gap-2 border-t border-line pt-6 text-sm text-meta sm:flex-row sm:items-center sm:justify-between"
 		>
 			<p>© 2026 ReviewGuru Pakistan. All rights reserved.</p>
-			<p>Made in Pakistan · reviewguru-pakistan.vercel.app</p>
+			<p>Made in Pakistan</p>
 		</div>
-		<p class="mt-4 border-t border-white/10 pt-4 text-xs leading-relaxed text-white/50">
-			© <a href="https://www.openstreetmap.org/copyright" class="text-white/70 underline underline-offset-2 transition-colors hover:text-white">OpenStreetMap contributors</a>.
+		<p class="mt-4 border-t border-line pt-4 text-xs leading-relaxed text-meta">
+			© <a href="https://www.openstreetmap.org/copyright" class="text-meta underline underline-offset-2 transition-colors hover:text-ink">OpenStreetMap contributors</a>.
 			Listing data includes data from OpenStreetMap, available under the
-			<a href="https://opendatacommons.org/licenses/odbl/" class="text-white/70 underline underline-offset-2 transition-colors hover:text-white"> Open Database License (ODbL)</a>.
+			<a href="https://opendatacommons.org/licenses/odbl/" class="text-meta underline underline-offset-2 transition-colors hover:text-ink"> Open Database License (ODbL)</a>.
 		</p>
 	</div>
 </footer>

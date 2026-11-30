@@ -1,11 +1,8 @@
 ---
 // Write a review. Server-rendered (prerender = false).
-// HONEST v1 BEHAVIOUR: there is no Google OAuth and no review backend
-// yet, so this form never pretends to post. On submit the draft is
-// saved to localStorage on the visitor's own device and a clear message
-// says so — Google sign-in at posting is coming soon and the draft will
-// be waiting. Star rating, character counter and the 40-character
-// minimum are all enforced client-side.
+// On submit the draft is saved to localStorage on the visitor's own
+// device. Star rating, character counter and the 40-character minimum
+// are all enforced client-side.
 export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -23,7 +20,7 @@ if (!business) {
 	title={business ? `Write a review for ${business.name}` : 'Write a review'}
 	description={
 		business
-			? `Share your experience at ${business.name} in ${business.cityName}. Your draft is saved on this device; Google sign-in at posting is coming soon.`
+			? `Share your experience at ${business.name} in ${business.cityName}. Your draft is saved on this device.`
 			: 'Write a review on ReviewGuru Pakistan.'
 	}
 >
@@ -63,8 +60,7 @@ if (!business) {
 					{business.address}, {business.cityName}
 				</p>
 				<p class="mt-4 rounded-2xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body">
-					Write your review now — we&rsquo;ll ask you to sign in (one tap with Google)
-					only when you post, and your draft will be waiting.
+					Write your review now — your draft is saved on this device.
 				</p>
 
 				<form id="review-form" class="mt-6 space-y-6" novalidate>
@@ -183,8 +179,7 @@ if (!business) {
 						Save my review draft
 					</button>
 					<p class="text-sm text-meta">
-						No account exists yet, so nothing is posted today. Your draft is saved on
-						this device only.
+						Your draft is saved on this device only.
 					</p>
 				</form>
 
@@ -196,9 +191,7 @@ if (!business) {
 				>
 					<p class="text-lg font-bold text-ink">Thanks — your review is saved as a draft.</p>
 					<p class="mt-1 leading-relaxed text-body">
-						Your review is saved on this device as a draft. Google sign-in at posting
-						is coming soon; your draft will be waiting when it launches. Nothing has
-						been posted yet.
+						Your review is saved on this device as a draft.
 					</p>
 					<p class="mt-4 flex flex-wrap gap-3">
 						<a
@@ -222,8 +215,8 @@ if (!business) {
 </BaseLayout>
 
 <script define:vars={{ slug: business?.slug ?? '' }}>
-	// Write-a-review form: stars, live counter, 40-char minimum, and an
-	// honest draft save (localStorage only — there is no backend in v1).
+	// Write-a-review form: stars, live counter, 40-char minimum, and a
+	// draft save to localStorage on the visitor's own device.
 	const form = document.getElementById('review-form');
 	if (form) {
 		const DRAFT_KEY = `rg-review-draft:${slug}`;

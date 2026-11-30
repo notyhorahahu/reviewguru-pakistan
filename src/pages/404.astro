@@ -1,0 +1,50 @@
+---
+// Branded 404 — page not found. Served by Astro for any unmatched
+// route (src/pages/404.astro). Search box + links to the main
+// sections, same header/footer as every page.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+	title="Page not found"
+	description="The page you were looking for does not exist on ReviewGuru Pakistan. Search for a business or browse categories and top lists instead."
+>
+	<div class="mx-auto max-w-2xl px-4 py-16 text-center sm:px-6 sm:py-24">
+		<p class="text-7xl font-extrabold tracking-tight text-brand">404</p>
+		<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink">Page not found</h1>
+		<p class="mx-auto mt-3 max-w-md leading-relaxed text-body">
+			The page you were looking for does not exist or has moved. Try searching for
+			the business, or start from one of the sections below.
+		</p>
+
+		<form
+			action="/search"
+			method="get"
+			role="search"
+			class="mx-auto mt-8 flex max-w-lg flex-col gap-2 rounded-3xl bg-white p-2 shadow-lg ring-1 ring-line sm:flex-row sm:rounded-full"
+		>
+			<label for="not-found-q" class="sr-only">Search businesses</label>
+			<input
+				id="not-found-q"
+				type="search"
+				name="q"
+				placeholder="Search businesses…"
+				autocomplete="off"
+				class="h-12 flex-1 rounded-full px-5 text-[15px] text-ink placeholder:text-meta focus:outline-none"
+			/>
+			<button
+				type="submit"
+				class="h-12 shrink-0 rounded-full bg-brand px-7 text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark"
+			>
+				Search
+			</button>
+		</form>
+
+		<nav class="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-semibold" aria-label="Not found">
+			<a href="/" class="text-ink hover:underline hover:underline-offset-4">Home</a>
+			<a href="/categories" class="text-ink hover:underline hover:underline-offset-4">Categories</a>
+			<a href="/best" class="text-ink hover:underline hover:underline-offset-4">Best of</a>
+			<a href="/browse" class="text-ink hover:underline hover:underline-offset-4">Browse all listings</a>
+		</nav>
+	</div>
+</BaseLayout>
