@@ -1,22 +1,19 @@
-// ReviewGuru Pakistan — shared helpers for API routes + auth pages.
-// (Phase 4, Worker E.) Every helper here is deliberately small so API
-// routes stay thin: JSON envelope, 503-when-the-auth-tables-are-missing,
-// CSRF double-submit checks, session-cookie flags, and a crash-proof
-// getCurrentUser for pages (a DB failure must never break a page).
+// ReviewGuru Pakistan — shared helpers for API routes + pages.
+//
+// There are no user accounts on this site (same-to-same with
+// ReviewGuru.lk — login/register/admin were removed 30 Nov 2026), so
+// this file holds only the account-free helpers: JSON envelope,
+// 503-when-the-DB-is-not-ready, CSRF double-submit checks, and
+// hashed client IPs for rate limiting. Every helper here is
+// deliberately small so API routes stay thin.
 
 import type { AstroCookies } from 'astro';
 import {
 	CSRF_COOKIE_NAME,
-	SESSION_COOKIE_NAME,
-	SESSION_TTL_MS,
-	auditLog,
 	generateCsrfToken,
-	getCurrentUser,
 	hashIp,
 	validateCsrfToken,
-	type AuditLogInput,
-	type PublicUser,
-} from './auth';
+} from './security';
 import { logError, logWarn, type LogFields } from './logger';
 
 // ---------------------------------------------------------------------------
@@ -78,60 +75,45 @@ export async function readJsonBody(
 }
 
 // ---------------------------------------------------------------------------
-// "Accounts are being set up" — missing users table / no DATABASE_URL
+// "Service is being set up" — missing table / no DATABASE_URL
 // ---------------------------------------------------------------------------
 
 /**
- * True when a DB error means the auth schema is not there yet
- * (migration 004/005 not applied) or no DATABASE_URL is configured.
- * These are deployment states, not client errors: callers must answer
- * 503 with an honest message, never a 500 stack trace and never a
- * silent fallback that pretends accounts work.
+ * True when a DB error means the schema is not there yet or no
+ * DATABASE_URL is configured. These are deployment states, not
+ * client errors: callers must answer 503 with an honest message,
+ * never a 500 stack trace and never a silent fallback that pretends
+ * the write worked.
  */
 export function isDbNotReadyError(err: unknown): boolean {
-	if (typeof err !== 'object' || err === null) return false;
-	const code = (err as { code?: unknown }).code;
-	if (code === '42P01' || code === '42703') return true; // undefined table / column
-	const message = (err as { message?: unknown }).message;
-	if (typeof message === 'string') {
-		if (message.includes('DATABASE_URL is not set')) return true;
-		if (message.includes('does not exist')) return true;
+	if (typeof err === 'object' && err !== null) {
+		const code = (err as { code?: unknown }).code;
+		if (code === '42P01' || code === '42703') return true; // undefined table / column
+		const message = (err as { message?: unknown }).message;
+		if (typeof message === 'string') {
+			if (message.includes('DATABASE_URL is not set')) return true;
+			if (message.includes('does not exist')) return true;
+		}
 	}
 	return false;
 }
 
 export const DB_NOT_READY_MESSAGE =
-	'Accounts are being set up — please try again shortly.';
+	'This feature is being set up — please try again shortly.';
 
 /**
  * Map any thrown error to a safe JSON response (no stack traces) AND
- * log a structured line for it (Phase 7, SEC-09): 4xx as `warn`,
- * 5xx / unknown as `error`, always with route + status. Callers pass
- * the route string and the request id from `getRequestId(locals)` so
- * the line correlates with the middleware request line. The client
- * never sees the log detail — only the generic message.
+ * log a structured line for it: 4xx as `warn`, 5xx / unknown as
+ * `error`, always with route + status. Callers pass the route string
+ * and the request id from `getRequestId(locals)` so the line
+ * correlates with the middleware request line. The client never sees
+ * the log detail — only the generic message.
  */
 export function handleApiError(
 	err: unknown,
 	route?: string,
 	requestId?: string,
 ): Response {
-	if (
-		typeof err === 'object' &&
-		err !== null &&
-		'code' in err &&
-		'status' in err &&
-		typeof (err as { status: unknown }).status === 'number'
-	) {
-		const authErr = err as { code: string; status: number; message: string };
-		logWarn('api_error', {
-			requestId,
-			route,
-			status: authErr.status,
-			code: authErr.code,
-		});
-		return errorJson(authErr.message || 'Request failed.', authErr.status);
-	}
 	if (isDbNotReadyError(err)) {
 		logWarn('api_error', {
 			requestId,
@@ -143,19 +125,6 @@ export function handleApiError(
 	}
 	logError('api_error', { requestId, route, status: 500 }, err);
 	return errorJson('Something went wrong. Please try again.', 500);
-}
-
-/**
- * Audit-log a request without ever failing it: if the audit_logs
- * table is missing (or the DB is down) the action still succeeds and
- * the failure is only logged server-side.
- */
-export async function safeAudit(input: AuditLogInput): Promise<void> {
-	try {
-		await auditLog(input);
-	} catch (err) {
-		logWarn('audit_log_failed', { action: input.action }, err);
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +148,7 @@ export function clientIpHash(request: Request): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// CSRF — double-submit cookie (see src/lib/auth.ts)
+// CSRF — double-submit cookie (see src/lib/security.ts)
 // ---------------------------------------------------------------------------
 
 /**
@@ -211,59 +180,4 @@ export function checkCsrf(request: Request, cookies: AstroCookies): boolean {
 
 export function csrfError(): Response {
 	return errorJson('Invalid or missing CSRF token. Reload the page and try again.', 403);
-}
-
-// ---------------------------------------------------------------------------
-// Session cookie
-// ---------------------------------------------------------------------------
-
-/** Set the `rgp_session` cookie after login / signup / OAuth. */
-export function setSessionCookie(cookies: AstroCookies, token: string): void {
-	cookies.set(SESSION_COOKIE_NAME, token, {
-		path: '/',
-		httpOnly: true,
-		secure: import.meta.env.PROD,
-		sameSite: 'lax',
-		maxAge: Math.floor(SESSION_TTL_MS / 1000), // 7 days
-	});
-	// Rotate the CSRF token on login so a pre-login token cannot be reused.
-	cookies.set(CSRF_COOKIE_NAME, generateCsrfToken(), {
-		path: '/',
-		httpOnly: false,
-		secure: import.meta.env.PROD,
-		sameSite: 'lax',
-		maxAge: 60 * 60 * 24 * 7,
-	});
-}
-
-/** Clear the session cookie (logout). */
-export function clearSessionCookie(cookies: AstroCookies): void {
-	cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
-}
-
-/**
- * Current user for PAGES. Unlike getCurrentUser it never throws: a
- * missing DATABASE_URL, a missing users table, or any DB failure
- * simply means "not signed in" — the page renders logged-out instead
- * of crashing. API routes must NOT use this; they need the real
- * error so they can answer 503.
- */
-export async function getCurrentUserSafe(
-	cookies: AstroCookies,
-): Promise<PublicUser | null> {
-	try {
-		return await getCurrentUser(cookies);
-	} catch {
-		return null;
-	}
-}
-
-/** Google OAuth is only offered when the env vars exist (see oauth-google.ts). */
-export function googleOAuthConfigured(): boolean {
-	const id = process.env.GOOGLE_CLIENT_ID ?? import.meta.env.GOOGLE_CLIENT_ID;
-	const secret =
-		process.env.GOOGLE_CLIENT_SECRET ?? import.meta.env.GOOGLE_CLIENT_SECRET;
-	const redirect =
-		process.env.GOOGLE_REDIRECT_URI ?? import.meta.env.GOOGLE_REDIRECT_URI;
-	return Boolean(id && secret && redirect);
 }

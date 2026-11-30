@@ -1,32 +1,56 @@
 ---
 // Write a review. Server-rendered (prerender = false).
-// Sign-in required: logged-out visitors see a sign-in prompt (with a
-// link back here), never a dead form. Submitting POSTs to
-// /api/reviews (CSRF + session); new reviews start status='pending'
-// and appear only after moderation. The draft is still saved to
-// localStorage while writing, as a convenience — the SUBMIT goes to
-// the API, and the draft is cleared on success.
+// The original ReviewGuru.lk pattern: anyone can write the review —
+// there is no account and no /login page. Signing in with Google
+// happens AT POST TIME only, to prove the reviewer is a real person:
+// the visitor fills the form, taps "Continue with Google to post",
+// comes back here (draft saved on this device), and submits. New
+// reviews start status='pending' and appear only after moderation.
+// When Google sign-in is not set up yet (no OAuth client exists),
+// the page says so honestly and the post button is hidden — never a
+// dead button.
 export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessBySlug } from '../../lib/content';
-import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
+import { getOrSetCsrfToken } from '../../lib/api-helpers';
+import {
+	REVIEWER_COOKIE_NAME,
+	isGoogleOAuthConfigured,
+	verifyReviewerIdentity,
+} from '../../lib/oauth-google';
 
 const csrfToken = getOrSetCsrfToken(Astro.cookies);
 const { slug } = Astro.params;
 const business = slug ? await getBusinessBySlug(slug) : null;
-const user = business ? await getCurrentUserSafe(Astro.cookies) : null;
+const reviewer = business
+	? verifyReviewerIdentity(Astro.cookies.get(REVIEWER_COOKIE_NAME)?.value)
+	: null;
+const googleConfigured = isGoogleOAuthConfigured();
+const oauthError = Astro.url.searchParams.get('error');
 
 if (!business) {
 	Astro.response.status = 404;
 }
+
+const OAUTH_ERRORS: Record<string, string> = {
+	'google-unavailable':
+		'Google sign-in is not set up yet, so reviews cannot be posted right now. Please try again later.',
+	'google-denied':
+		'Google sign-in was cancelled. Your draft is still saved on this device — try again when you are ready.',
+	'google-state':
+		'Google sign-in could not be verified. Your draft is still saved on this device — please try again.',
+	'google-failed':
+		'Google sign-in failed. Your draft is still saved on this device — please try again.',
+};
+const oauthErrorMessage = oauthError ? (OAUTH_ERRORS[oauthError] ?? null) : null;
 ---
 
 <BaseLayout
 	title={business ? `Write a review for ${business.name}` : 'Write a review'}
 	description={
 		business
-			? `Share your experience at ${business.name} in ${business.cityName}. Sign in to submit — new reviews are checked by a moderator before they appear.`
+			? `Share your experience at ${business.name} in ${business.cityName}. Write your review, then sign in with Google to post it — new reviews are checked by a moderator before they appear.`
 			: 'Write a review on ReviewGuru Pakistan.'
 	}
 >
@@ -46,48 +70,6 @@ if (!business) {
 						Browse all listings →
 					</a>
 				</p>
-			</div>
-		) : !user ? (
-			<div class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-				<nav aria-label="Breadcrumb" class="text-sm text-meta">
-					<a href="/" class="hover:text-brand">Home</a>
-					<span aria-hidden="true"> / </span>
-					<a href={`/biz/${business.slug}`} class="hover:text-brand">
-						{business.name}
-					</a>
-					<span aria-hidden="true"> / </span>
-					<span class="text-body" aria-current="page">Write a review</span>
-				</nav>
-
-				<h1 class="mt-4 text-3xl font-extrabold tracking-tight text-ink">
-					Write a review for {business.name}
-				</h1>
-				<p class="mt-2 text-body">
-					{business.address}, {business.cityName}
-				</p>
-				<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-6" role="status">
-					<p class="text-lg font-bold text-ink">Sign in to write a review</p>
-					<p class="mt-1 leading-relaxed text-body">
-						Reviews are tied to an account, so readers know they come from a real
-						person. Sign in (or create a free account) and you will come straight
-						back here to write your review. New reviews are checked by a moderator
-						before they appear.
-					</p>
-					<p class="mt-4 flex flex-wrap gap-3">
-						<a
-							href={`/login?next=/write-review/${business.slug}`}
-							class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
-						>
-							Sign in
-						</a>
-						<a
-							href={`/register?next=/write-review/${business.slug}`}
-							class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
-						>
-							Create an account
-						</a>
-					</p>
-				</div>
 			</div>
 		) : (
 			<div class="mx-auto max-w-2xl px-4 py-10 sm:px-6">
@@ -110,7 +92,26 @@ if (!business) {
 				<p class="mt-4 rounded-2xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body">
 					Your review is checked by a moderator before it appears. While you write,
 					a draft is saved on this device.
+					{reviewer ? (
+						<>
+							{' '}
+							Posting as <strong class="text-ink">{reviewer.name}</strong> (signed in
+							with Google).
+						</>
+					) : (
+						<>
+							{' '}
+							When you post, you will sign in with Google — that is how readers
+							know reviews come from real people. No account is created.
+						</>
+					)}
 				</p>
+
+				{oauthErrorMessage && (
+					<p class="mt-4 rounded-2xl border border-brand bg-cream-soft p-4 text-[15px] font-medium text-brand" role="alert">
+						{oauthErrorMessage}
+					</p>
+				)}
 
 				<form id="review-form" class="mt-6 space-y-6" novalidate>
 					<!-- Overall rating -->
@@ -197,7 +198,7 @@ if (!business) {
 						<input
 							id="visit-date"
 							type="date"
-							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink focus:border-brand focus:outline-none sm:w-64"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 py-3 text-[15px] text-ink focus:border-brand focus:outline-none sm:w-64"
 						/>
 					</div>
 
@@ -221,12 +222,19 @@ if (!business) {
 						Please agree to the Content Policy before submitting your review.
 					</p>
 
-					<button
-						type="submit"
-						class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 sm:w-auto sm:px-8"
-					>
-						Submit my review
-					</button>
+					{googleConfigured ? (
+						<button
+							type="submit"
+							class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 sm:w-auto sm:px-8"
+						>
+							{reviewer ? 'Submit my review' : 'Continue with Google to post'}
+						</button>
+					) : (
+						<p class="rounded-2xl border border-line bg-cream-soft p-4 text-[15px] leading-relaxed text-body" role="status">
+							Google sign-in is not set up yet, so reviews cannot be posted right
+							now. Your draft is saved on this device — please try again later.
+						</p>
+					)}
 					<p id="submit-error" class="hidden text-sm font-medium text-brand" role="alert"></p>
 					<p class="text-sm text-meta">
 						Your review will appear after moderation. While you write, a draft is saved on this device only.
@@ -250,12 +258,6 @@ if (!business) {
 						>
 							Back to {business.name}
 						</a>
-						<a
-							href="/account"
-							class="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink"
-						>
-							My reviews
-						</a>
 					</p>
 				</div>
 			</div>
@@ -263,11 +265,14 @@ if (!business) {
 	}
 </BaseLayout>
 
-<script define:vars={{ slug: business?.slug ?? '', csrfToken }}>
+<script define:vars={{ slug: business?.slug ?? '', csrfToken, signedIn: Boolean(reviewer), googleConfigured }}>
 	// Write-a-review form: stars, live counter, 40-char minimum, and
-	// submit to POST /api/reviews (CSRF + session). A draft is kept in
-	// localStorage while writing, as a convenience only — the SUBMIT
-	// goes to the API, and the draft is cleared on success.
+	// Google sign-in at post time (the original's pattern). A draft is
+	// kept in localStorage while writing: if the visitor is not signed
+	// in with Google yet, submit validates the form, saves the draft
+	// and sends them to Google — the callback brings them back here
+	// and the draft is restored. The SUBMIT goes to the API, and the
+	// draft is cleared on success.
 	const form = document.getElementById('review-form');
 	if (form) {
 		const DRAFT_KEY = `rg-review-draft:${slug}`;
@@ -388,6 +393,13 @@ if (!business) {
 				policyError.classList.add('hidden');
 			}
 			if (!ok) return;
+			// Not signed in with Google yet: save the draft and go to
+			// Google — the callback brings the visitor back here.
+			if (!signedIn) {
+				saveDraft();
+				window.location.href = `/api/auth/google?next=${encodeURIComponent(`/write-review/${slug}`)}`;
+				return;
+			}
 			if (submitBtn) submitBtn.disabled = true;
 			try {
 				const res = await fetch('/api/reviews', {
@@ -405,7 +417,10 @@ if (!business) {
 				});
 				const out = await res.json();
 				if (res.status === 401) {
-					window.location.href = `/login?next=/write-review/${slug}`;
+					// Reviewer cookie expired mid-visit: save the draft
+					// and send the visitor to Google again.
+					saveDraft();
+					window.location.href = `/api/auth/google?next=${encodeURIComponent(`/write-review/${slug}`)}`;
 					return;
 				}
 				if (!res.ok || !out.ok) {

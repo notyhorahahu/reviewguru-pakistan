@@ -24,7 +24,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		<p class="mt-3 leading-relaxed text-body">
 			When you first visit, a banner asks you to accept all cookies, reject
 			the optional ones, or customise your choice. Essential cookies are
-			always on — the site cannot keep you signed in without them. Analytics
+			always on — the site needs them to protect its forms. Analytics
 			only loads if you allow it, and we use no marketing cookies at all.
 			You can change your choice any time with the
 			<button
@@ -50,13 +50,24 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 				</thead>
 				<tbody class="text-body">
 					<tr class="border-b border-line align-top">
-						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_session</code></td>
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_reviewer</code></td>
 						<td class="py-3 pr-3">
-							Your sign-in session. It holds a random session token that
-							identifies your account on the server. Essential.
+							Proof that you signed in with Google to post a review. It
+							holds your Google-verified name and a signed marker — no
+							account is created. Essential.
 						</td>
 						<td class="py-3 pr-3">7 days</td>
 						<td class="py-3">HttpOnly, Secure in production, SameSite=Lax</td>
+					</tr>
+					<tr class="border-b border-line align-top">
+						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_voter</code> + <code>rgp_votes</code></td>
+						<td class="py-3 pr-3">
+							Your anonymous helpful votes: a random per-browser id and
+							the list of reviews this browser voted helpful on, so one
+							browser votes once. Essential.
+						</td>
+						<td class="py-3 pr-3">1 year</td>
+						<td class="py-3"><code>rgp_voter</code>: HttpOnly, Secure in production, SameSite=Lax; <code>rgp_votes</code>: Secure in production, SameSite=Lax</td>
 					</tr>
 					<tr class="border-b border-line align-top">
 						<td class="py-3 pr-3 font-medium text-ink"><code>rgp_csrf</code></td>
@@ -137,8 +148,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 						<td class="py-3 pr-3 font-medium text-ink"><code>rg-helpful:{'{…'}</code></td>
 						<td class="py-3 pr-3">
 							A per-device note that you already voted “helpful” on a
-							review. Your vote itself is stored on your account on the
-							server; this is only a local fallback.
+							review, for pages where the server could not be reached.
+							Your vote itself is counted on the server; this is only
+							a local fallback.
 						</td>
 						<td class="py-3">Until you clear site data</td>
 					</tr>
@@ -171,9 +183,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 				further loading (visits already counted cannot be un-counted).
 			</li>
 			<li>
-				Sign out to delete your session cookie
-				(<code>rgp_session</code>) at once; it also expires on its own
-				after 7 days.
+				The reviewer cookie (<code>rgp_reviewer</code>) expires on its
+				own after 7 days.
 			</li>
 			<li>
 				Clear cookies for this site in your browser settings to remove

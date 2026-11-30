@@ -1,7 +1,8 @@
 ---
-// Privacy policy — accounts now exist (Phase 4): email + password or
-// Google sign-in, session cookie, reviews/votes/claims tied to the
-// account. No email is sent yet (no provider); analytics is Vercel
+// Privacy policy — no accounts on this site: no passwords, no
+// sessions. Reviews are posted with Google sign-in at post time
+// only; votes, reports and claims are anonymous (per-browser).
+// No email is sent yet (no provider); analytics is Vercel
 // Analytics (privacy-friendly, no cookies per Vercel's docs).
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -35,17 +36,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 				visible to everyone. New reviews are checked by a moderator before they appear.
 			</li>
 			<li>
-				<strong class="font-semibold text-ink">Account details.</strong> If you create
-				an account, we collect your email address and the display name you choose.
-				Your password is stored only as a one-way hash — we never see or store the
-				password itself. If you sign in with Google, we store your Google account id
-				and the email Google confirms for you. We also record sign-in activity (such
-				as failed sign-in attempts) to protect accounts from abuse.
+				<strong class="font-semibold text-ink">Google sign-in at post time.</strong>
+				When you post a review, you sign in with Google so readers know
+				reviews come from real people. Google confirms your name and
+				email to us; we store the name with your review and a one-way
+				hash of your Google id (so one person cannot post the same
+				business twice). We never see your Google password, and no
+				account is created — signing in only proves who you are for
+				that review.
 			</li>
 			<li>
 				<strong class="font-semibold text-ink">Votes, reports and claims.</strong> When
-				you vote on a review, report one, or claim a business, we record that action
-				against your account so it can be counted once and reviewed by a moderator.
+				you vote on a review, report one, or claim a business, we record
+				that action against your browser (not an account) so it can be
+				counted once. A claim asks for your name and business email so
+				we can contact you about proving ownership.
 			</li>
 			<li>
 				<strong class="font-semibold text-ink">Messages you send us.</strong> If you
@@ -56,8 +61,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 		<h2 class="mt-10 text-xl font-bold text-ink">What we do not collect</h2>
 		<p class="mt-3 leading-relaxed text-body">
-			We do not sell personal data, and we do not share it with advertisers. We never
-			store your password itself (only a one-way hash), and we never store raw IP
+			We do not sell personal data, and we do not share it with advertisers. There
+			are no accounts and no passwords on this site at all, and we never store raw IP
 			addresses — only a hash of them, used to spot abuse.
 		</p>
 
@@ -75,7 +80,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 		<p class="mt-3 leading-relaxed text-body">
 			When you first visit, a banner asks you to accept all cookies, reject
 			the optional ones, or customise your choice. Essential cookies are
-			always on — the site cannot keep you signed in without them. Our
+			always on — the site needs them to protect its forms. Our
 			analytics (Vercel Analytics, which sets no cookies of its own and
 			does not track you across sites) only loads if you allow it; if you
 			reject it, or have not chosen yet, it never loads. We use no
@@ -90,74 +95,51 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 			page.
 		</p>
 		<p class="mt-3 leading-relaxed text-body">
-			When you sign in, we set a session cookie
-			(<code>rgp_session</code>) that keeps you signed in for 7 days, and a
-			security cookie (<code>rgp_csrf</code>) that protects forms against
-			forgery. Both are needed for the site to work; signing out deletes
-			the session cookie. While you sign in with Google, a short-lived
+			When you post a review with Google, we set a signed cookie
+			(<code>rgp_reviewer</code>, 7 days) that proves you signed in with
+			Google, and a security cookie (<code>rgp_csrf</code>) that protects
+			forms against forgery. While you sign in with Google, a short-lived
 			security cookie (<code>rgp_oauth_state</code>, 10 minutes) protects
-			that sign-in and is deleted as soon as it finishes. Our hosting
-			provider may set technical cookies that are needed for the site to
-			work securely, and no other external service is embedded in any
-			page.
+			that sign-in and is deleted as soon as it finishes. Helpful votes
+			are remembered with cookies (<code>rgp_voter</code> and
+			<code>rgp_votes</code>, 1 year) so one browser votes once. Our
+			hosting provider may set technical cookies that are needed for
+			the site to work securely, and no other external service is
+			embedded in any page.
 		</p>
 
 		<h2 class="mt-10 text-xl font-bold text-ink">How long we keep your data</h2>
 		<ul class="mt-3 list-disc space-y-2 pl-6 leading-relaxed text-body">
 			<li>
 				<strong class="font-semibold text-ink">Reviews:</strong> kept
-				indefinitely unless deleted. Reviews are public content; when
-				you delete one it is hidden, not hard-deleted, so moderators
+				indefinitely. Reviews are public content; a review that breaks
+				our content policy is hidden, not hard-deleted, so moderators
 				can still see that it existed.
 			</li>
 			<li>
-				<strong class="font-semibold text-ink">Accounts:</strong> kept
-				until you ask for deletion and an admin acts on it (see below).
-			</li>
-			<li>
-				<strong class="font-semibold text-ink">Sign-in and security records:</strong>
-				audit logs of sign-ins, failed attempts, review changes and
-				moderation actions are kept for 12 months, then deleted. They
-				never contain passwords, session tokens, or raw IP addresses —
-				only a hash of the IP.
-			</li>
-			<li>
-				<strong class="font-semibold text-ink">Sessions:</strong> a
-				sign-in session lasts 7 days. Sign-in sessions and expired
-				verification/reset links are removed when the account is
-				deleted; expired rows are otherwise cleaned up periodically.
-			</li>
-			<li>
 				<strong class="font-semibold text-ink">Votes, reports and claims:</strong>
-				kept while your account exists, and deleted with it. Reports
-				that led to a moderation decision may be kept in anonymised
-				form in the audit log for 12 months.
+				kept as long as they are needed to count votes once, review
+				reports and decide claims. Reports that led to a moderation
+				decision may be kept in anonymised form for 12 months.
 			</li>
 		</ul>
 
-		<h2 class="mt-10 text-xl font-bold text-ink">Deleting your account</h2>
+		<h2 class="mt-10 text-xl font-bold text-ink">Removing your review or claim</h2>
 		<p class="mt-3 leading-relaxed text-body">
-			You can request deletion from your
-			<a href="/account" class="font-medium text-brand underline underline-offset-2">account page</a>.
-			The request is recorded and an admin reviews it — nothing is
-			deleted automatically. When the admin acts on it, your account
-			row is deleted, together with your sign-in sessions, verification
-			and password-reset links, Google sign-in link, votes, reports and
-			business claims. Your reviews stay visible — they are public
-			content — but they are no longer linked to any account, and an
-			admin can remove them at your request. Audit-log rows about your
-			actions are kept for 12 months with the actor anonymised, so
-			moderation stays accountable without identifying you. If you
-			change your mind, contact us before an admin acts on the request.
+			There are no accounts on this site, so there is no account page to
+			delete things from. If you want a review or a claim of yours
+			removed, contact us through the
+			<a href="/contact" class="font-medium text-brand underline underline-offset-2">contact page</a>
+			and tell us which business it is about and what you wrote — we
+			will look into it. Your reviews stay visible unless they break
+			our content policy (see “Your choices” below).
 		</p>
 
 		<h2 class="mt-10 text-xl font-bold text-ink">Your choices</h2>
 		<p class="mt-3 leading-relaxed text-body">
-			You can edit or delete your own reviews, remove your votes, and change your
-			password from your <a href="/account" class="font-medium text-brand underline underline-offset-2">account page</a>.
-			You can also ask for your account to be deleted from there — deletion is handled
-			by an admin, and your reviews stay visible unless an admin removes them (see
-			“Deleting your account” above). You can change your cookie choice any time with
+			You can remove a helpful vote you cast (tap Helpful again), and you can ask
+			for one of your reviews or claims to be removed — see
+			“Removing your review or claim” above. You can change your cookie choice any time with
 			“Cookie settings” in the footer. For a
 			listing that concerns you, or anything else, contact us through the
 			<a href="/contact" class="font-medium text-brand underline underline-offset-2">contact page</a>.

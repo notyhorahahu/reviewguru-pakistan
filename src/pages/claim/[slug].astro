@@ -1,17 +1,15 @@
 ---
 // Claim a business (/claim/{slug}). Server-rendered (prerender = false).
-// Signed-in only — logged-out visitors go to /login?next=/claim/{slug}.
-// The form explains how the user will prove ownership; submitting calls
-// POST /api/claims. A moderator reviews the claim (Phase 6) — only an
-// APPROVED claim ever shows a "Verified owner" badge, and the page
-// says so. If the user already has a pending claim, the form is
-// replaced by that honest status.
+// A simple form in the original's pattern — a form for the business,
+// NOT a login account. The visitor leaves their name, business email
+// and how they will prove ownership; submitting calls POST /api/claims.
+// Only an APPROVED claim ever shows a "Verified owner" badge, and the
+// page says so.
 export const prerender = false;
 
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getBusinessBySlug } from '../../lib/content';
-import { getCurrentUserSafe, getOrSetCsrfToken } from '../../lib/api-helpers';
-import { query } from '../../lib/db';
+import { getOrSetCsrfToken } from '../../lib/api-helpers';
 
 const csrfToken = getOrSetCsrfToken(Astro.cookies);
 const { slug } = Astro.params;
@@ -19,31 +17,6 @@ const business = slug ? await getBusinessBySlug(slug) : null;
 
 if (!business) {
 	Astro.response.status = 404;
-}
-
-const user = await getCurrentUserSafe(Astro.cookies);
-if (business && !user) {
-	return Astro.redirect(`/login?next=/claim/${business.slug}`, 302);
-}
-
-let existingClaim: { status: string; createdAt: string } | null = null;
-if (business && user) {
-	try {
-		const res = await query<{ status: string; created_at: Date }>(
-			`SELECT status, created_at FROM business_claims
-			 WHERE business_slug = $1 AND user_id = $2
-			 ORDER BY created_at DESC LIMIT 1`,
-			[business.slug, user.id],
-		);
-		if (res.rows.length > 0) {
-			existingClaim = {
-				status: res.rows[0].status,
-				createdAt: res.rows[0].created_at.toISOString().slice(0, 10),
-			};
-		}
-	} catch {
-		// Claims table not ready — the form will surface the 503 honestly.
-	}
 }
 ---
 
@@ -91,91 +64,101 @@ if (business && user) {
 					{business.address}, {business.cityName}
 				</p>
 
-				{existingClaim?.status === 'pending' ? (
-					<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-6" role="status">
-						<p class="text-lg font-bold text-ink">Your claim is already pending</p>
-						<p class="mt-1 leading-relaxed text-body">
-							You claimed this business on {existingClaim.createdAt}. A moderator will
-							review your proof of ownership — you will see the decision on your{' '}
-							<a href="/account" class="font-semibold hover:underline">account page</a>.
-						</p>
-						<p class="mt-4">
-							<a href={`/biz/${business.slug}`} class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
-								Back to {business.name}
-							</a>
+				<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
+					<p>
+						Claiming lets you keep this listing's details up to date. A moderator
+						reviews every claim — <strong class="text-ink">only an approved claim shows
+						a “Verified owner” badge</strong> on the business page.
+					</p>
+					<p class="mt-2">
+						To prove ownership, use a business email address, the business phone
+						number, or a document (business registration, utility bill or similar).
+						We will contact you about what to send — never post passwords
+						or full identity documents in this form.
+					</p>
+				</div>
+
+				<form id="claim-form" class="mt-6 space-y-5" novalidate>
+					<div>
+						<label for="claimant-name" class="text-sm font-semibold text-ink">
+							Your name <span class="text-brand" aria-hidden="true">*</span>
+						</label>
+						<input
+							id="claimant-name"
+							type="text"
+							maxlength="120"
+							autocomplete="name"
+							placeholder="e.g. Ahmed Raza"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+					</div>
+					<div>
+						<label for="claimant-email" class="text-sm font-semibold text-ink">
+							Business email <span class="text-brand" aria-hidden="true">*</span>
+						</label>
+						<input
+							id="claimant-email"
+							type="email"
+							maxlength="254"
+							autocomplete="email"
+							placeholder="e.g. orders@examplename.pk"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+						<p class="mt-1.5 text-sm text-meta">
+							We contact you at this address about proving ownership.
 						</p>
 					</div>
-				) : existingClaim?.status === 'approved' ? (
-					<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-6" role="status">
-						<p class="text-lg font-bold text-ink">You are the verified owner ✓</p>
-						<p class="mt-1 leading-relaxed text-body">
-							Your claim for this business was approved. The business page shows a
-							Verified owner badge.
-						</p>
-						<p class="mt-4">
-							<a href={`/biz/${business.slug}`} class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
-								Back to {business.name}
-							</a>
+					<div>
+						<label for="claimant-phone" class="text-sm font-semibold text-ink">
+							Phone <span class="font-normal text-meta">(optional)</span>
+						</label>
+						<input
+							id="claimant-phone"
+							type="tel"
+							maxlength="40"
+							autocomplete="tel"
+							placeholder="e.g. 0300 1234567"
+							class="mt-2 h-12 w-full rounded-xl border border-line bg-white px-4 text-[15px] text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						/>
+					</div>
+					<div>
+						<label for="verification-note" class="text-sm font-semibold text-ink">
+							How will you prove you own this business?{' '}
+							<span class="text-brand" aria-hidden="true">*</span>
+						</label>
+						<textarea
+							id="verification-note"
+							rows="5"
+							maxlength="2000"
+							required
+							placeholder="e.g. I am the owner of this restaurant. I can verify from the business email orders@examplename.pk, or I can share our business registration. My phone number on the listing is correct."
+							class="mt-2 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink placeholder:text-meta focus:border-brand focus:outline-none"
+						></textarea>
+						<p class="mt-1.5 text-sm text-meta">
+							At least 10 characters. Do not include passwords or full identity documents.
 						</p>
 					</div>
-				) : (
-					<>
-						<div class="mt-6 rounded-2xl border border-line bg-cream-soft p-5 text-[15px] leading-relaxed text-body">
-							<p>
-								Claiming lets you keep this listing's details up to date. A moderator
-								reviews every claim — <strong class="text-ink">only an approved claim shows
-								a “Verified owner” badge</strong> on the business page.
-							</p>
-							<p class="mt-2">
-								To prove ownership, use a business email address, the business phone
-								number, or a document (business registration, utility bill or similar).
-								A moderator will contact you about what to send — never post passwords
-								or full identity documents in this form.
-							</p>
-						</div>
+					<p id="form-error" class="hidden rounded-xl border border-brand bg-cream-soft p-3 text-sm font-medium text-brand" role="alert"></p>
+					<button
+						type="submit"
+						class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 sm:w-auto sm:px-8"
+					>
+						Submit my claim
+					</button>
+				</form>
 
-						<form id="claim-form" class="mt-6 space-y-5" novalidate>
-							<div>
-								<label for="verification-note" class="text-sm font-semibold text-ink">
-									How will you prove you own this business?{' '}
-									<span class="text-brand" aria-hidden="true">*</span>
-								</label>
-								<textarea
-									id="verification-note"
-									rows="5"
-									maxlength="2000"
-									required
-									placeholder="e.g. I am the owner of this restaurant. I can verify from the business email orders@examplename.pk, or I can share our business registration. My phone number on the listing is correct."
-									class="mt-2 w-full resize-y rounded-xl border border-line bg-white px-4 py-3 text-[15px] leading-relaxed text-ink placeholder:text-meta focus:border-brand focus:outline-none"
-								></textarea>
-								<p class="mt-1.5 text-sm text-meta">
-									At least 10 characters. Do not include passwords or full identity documents.
-								</p>
-							</div>
-							<p id="form-error" class="hidden rounded-xl border border-brand bg-cream-soft p-3 text-sm font-medium text-brand" role="alert"></p>
-							<button
-								type="submit"
-								class="h-12 w-full rounded-full bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60 sm:w-auto sm:px-8"
-							>
-								Submit my claim
-							</button>
-						</form>
-
-						<div id="done-box" class="mt-6 hidden rounded-2xl border border-line bg-cream-soft p-6" role="status">
-							<p class="text-lg font-bold text-ink">Claim submitted</p>
-							<p class="mt-1 leading-relaxed text-body">
-								A moderator will review your proof of ownership. You can track the
-								decision on your{' '}
-								<a href="/account" class="font-semibold hover:underline">account page</a>.
-							</p>
-							<p class="mt-4">
-								<a href={`/biz/${business.slug}`} class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
-									Back to {business.name}
-								</a>
-							</p>
-						</div>
-					</>
-				)}
+				<div id="done-box" class="mt-6 hidden rounded-2xl border border-line bg-cream-soft p-6" role="status">
+					<p class="text-lg font-bold text-ink">Claim submitted</p>
+					<p class="mt-1 leading-relaxed text-body">
+						We will review your proof of ownership and contact you at the email
+						you gave.
+					</p>
+					<p class="mt-4">
+						<a href={`/biz/${business.slug}`} class="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark">
+							Back to {business.name}
+						</a>
+					</p>
+				</div>
 			</div>
 		)
 	}
@@ -190,12 +173,26 @@ if (business && user) {
 		form.addEventListener('submit', async (event) => {
 			event.preventDefault();
 			if (errorEl) errorEl.classList.add('hidden');
+			const name = document.getElementById('claimant-name').value.trim();
+			const email = document.getElementById('claimant-email').value.trim();
+			const phone = document.getElementById('claimant-phone').value.trim();
 			const note = document.getElementById('verification-note').value.trim();
-			if (note.length < 10) {
+			const showError = (message) => {
 				if (errorEl) {
-					errorEl.textContent = 'Please explain how you will prove you own this business (at least 10 characters).';
+					errorEl.textContent = message;
 					errorEl.classList.remove('hidden');
 				}
+			};
+			if (name.length < 2) {
+				showError('Please enter your name.');
+				return;
+			}
+			if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+				showError('Please enter a valid business email address.');
+				return;
+			}
+			if (note.length < 10) {
+				showError('Please explain how you will prove you own this business (at least 10 characters).');
 				return;
 			}
 			if (submitBtn) submitBtn.disabled = true;
@@ -206,7 +203,7 @@ if (business && user) {
 						'content-type': 'application/json',
 						'x-csrf-token': csrfToken,
 					},
-					body: JSON.stringify({ businessSlug: slug, verificationNote: note }),
+					body: JSON.stringify({ businessSlug: slug, claimantName: name, claimantEmail: email, claimantPhone: phone, verificationNote: note }),
 				});
 				const out = await res.json();
 				if (!res.ok || !out.ok) {
@@ -214,12 +211,9 @@ if (business && user) {
 				}
 				form.classList.add('hidden');
 				if (doneBox) doneBox.classList.remove('hidden');
-				window.rgToast?.('Claim submitted — a moderator will review it.', 'success');
+				window.rgToast?.('Claim submitted — we will contact you about proving ownership.', 'success');
 			} catch (err) {
-				if (errorEl) {
-					errorEl.textContent = err instanceof Error ? err.message : 'Could not submit your claim.';
-					errorEl.classList.remove('hidden');
-				}
+				showError(err instanceof Error ? err.message : 'Could not submit your claim.');
 				window.rgToast?.(err instanceof Error ? err.message : 'Could not submit your claim.', 'error');
 			} finally {
 				if (submitBtn) submitBtn.disabled = false;

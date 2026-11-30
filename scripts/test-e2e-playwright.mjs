@@ -1,12 +1,13 @@
 // ReviewGuru Pakistan — Playwright E2E journey + responsive + a11y (Phase 9).
 //
 // REAL browser (cached chromium-1255, playwright-core) against the LOCAL
-// dev server (DATABASE_URL unset — seed fallback). No live DB is touched:
-// with no DB the register happy path MUST answer 503 "accounts are being
-// set up", which the test asserts as the honest outcome. The full
-// authenticated happy path (register -> verify -> review -> moderate)
-// needs a DB-backed dev server (local PostgreSQL) and is a RECORDED GAP
-// until then — see docs/phase9-test-report.md.
+// dev server (DATABASE_URL unset — seed fallback). No live DB is touched.
+// Login/register/admin were REMOVED 30 Nov 2026 (same-to-same with
+// ReviewGuru.lk): the removed pages must 404, the write-review form
+// renders for every visitor with Google sign-in at post time, and the
+// claim form renders with name + email fields. The full DB-backed happy
+// path (Google post -> review -> approve) needs a local PostgreSQL and
+// is a RECORDED GAP until then — see docs/phase9-test-report.md.
 //
 // Usage: node scripts/test-e2e-playwright.mjs
 //   RGP_BASE_URL=http://localhost:4321 node scripts/test-e2e-playwright.mjs
@@ -72,48 +73,67 @@ check('(3) biz page h1 is Monal Restaurant', (await page.locator('h1').first().t
 check('(3) biz page shows a reviews heading', (await page.locator('text=/review/i').count()) >= 1);
 check('(3) biz page has a Visit website link', (await page.locator('a:has-text("Visit website")').count()) >= 1);
 
-// --- (4) register page: invalid input -> visible error ------------------------
-await page.goto(`${BASE}/register`, { waitUntil: 'domcontentloaded' });
-await page.fill('#display-name', 'E2E Test');
-await page.fill('#email', 'notanemail');
-await page.fill('#password', 'Passw0rd1');
-await page.locator('#register-form button[type="submit"]').click();
-await page.locator('#form-error:not(.hidden)').waitFor({ timeout: 5000 });
-const errText = (await page.locator('#form-error').textContent()) ?? '';
-check('(4) register with a bad email shows an error (400 path)', /valid email/i.test(errText), errText.trim().slice(0, 120));
+// --- (4) removed pages 404 in the real browser -----------------------------
+for (const path of ['/login', '/register', '/account', '/admin', '/admin/login']) {
+	await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded' });
+	check(`(4) removed page ${path} is a 404 in the browser`, (await page.locator('h1').first().textContent())?.toLowerCase().includes('not found') ?? false, await page.title());
+}
+check('(4) no sign-in link anywhere in the header', (await page.locator('header a[href="/login"]').count()) === 0);
 
-// --- (4) register page: valid input, no DB -> honest 503 ----------------------
-await page.fill('#email', 'e2e-test@example.pk');
-await page.locator('#register-form button[type="submit"]').click();
+// --- (4) claim page: anonymous form renders --------------------------------
+await page.goto(`${BASE}/claim/monal-restaurant-islamabad`, { waitUntil: 'domcontentloaded' });
+check('(4) claim page has no JS page errors', pageErrors.length === 0, pageErrors.join(' | '));
+check('(4) claim form has name + email + note fields', (await page.locator('#claimant-name').count()) === 1 && (await page.locator('#claimant-email').count()) === 1 && (await page.locator('#verification-note').count()) === 1);
+await page.fill('#claimant-name', 'E2E Owner');
+await page.fill('#claimant-email', 'notanemail');
+await page.fill('#verification-note', 'I own this restaurant, here is my proof.');
+await page.locator('#claim-form button[type="submit"]').click();
 await page.locator('#form-error:not(.hidden)').waitFor({ timeout: 5000 });
-const err503 = (await page.locator('#form-error').textContent()) ?? '';
-check(
-	'(4) register with valid data but no DB shows the honest "being set up" error (503 path)',
-	/being set up/i.test(err503),
-	err503.trim().slice(0, 120),
-);
-check('(4) register never shows a success box without a DB', await page.locator('#success-box:not(.hidden)').count().then((n) => n === 0));
+const claimErr = (await page.locator('#form-error').textContent()) ?? '';
+check('(4) claim with a bad email shows an error (400 path)', /valid.*email/i.test(claimErr), claimErr.trim().slice(0, 120));
 
 // --- write-review page: the fixed inline script must PARSE -----------------
 // (Phase 9 bug: raw `as unknown as` TS in this page's define:vars script
 // threw a SyntaxError, so stars + submit never attached. The script block
-// renders on both branches, so "zero page errors" IS the regression test
-// for the parse failure. The star-click + submit interaction itself can
-// only run SIGNED IN — the form renders only for signed-in users — so it
-// waits for the DB-backed E2E (see phase9 report, gap G2).)
+// renders on the form, so "zero page errors" IS the regression test
+// for the parse failure. The form now renders for EVERY visitor —
+// Google sign-in happens at post time, not before — so the star-click
+// interaction can run here; the actual POST needs the Google round-trip
+// plus a DB, and waits for the DB-backed E2E (see phase9 report, gap G2).)
 await page.goto(`${BASE}/write-review/monal-restaurant-islamabad`, { waitUntil: 'domcontentloaded' });
 check('(6) write-review page has no JS page errors', pageErrors.length === 0, pageErrors.join(' | '));
 const writeText = (await page.locator('body').textContent()) ?? '';
 check(
-	'(6) write-review page tells the visitor sign-in is needed',
-	/sign in/i.test(writeText),
-	'looked for "sign in"',
+	// In dev no OAuth client exists, so the page honestly says Google
+	// sign-in is not set up yet instead of showing the button; with a
+	// client configured the button shows instead.
+	'(6) write-review page shows the Google-at-post-time flow',
+	/Continue with Google to post/.test(writeText) || /Google sign-in is not set up yet/.test(writeText),
+	'looked for the Google button or the honest not-set-up note',
 );
 check(
-	'(6) signed-out visitors see the sign-in box, not the form',
-	(await page.locator('#review-form').count()) === 0 &&
-		(await page.locator('text=Sign in to write a review').count()) >= 1,
+	'(6) every visitor sees the review form (no sign-in wall)',
+	(await page.locator('#review-form').count()) === 1,
 );
+await page.locator('.star-btn').nth(4).click();
+check(
+	'(6) star picker paints 5 stars on click',
+	(await page.locator('#rating-label').textContent())?.includes('5 stars') ?? false,
+	await page.locator('#rating-label').textContent(),
+);
+await page.fill('#review-text', 'The food was excellent and the view over the city at sunset made the whole evening worth it.');
+await page.locator('#policy-agree').check();
+const submitBtn = page.locator('#review-form button[type="submit"]');
+if ((await submitBtn.count()) === 1) {
+	await submitBtn.click();
+	await page.waitForURL(/\/api\/auth\/google\?next=/, { timeout: 5000 });
+	check('(6) submit without Google sign-in sends the visitor to Google', page.url().includes('/api/auth/google?next='), page.url());
+} else {
+	// No OAuth client in dev: there is no submit button, only the
+	// honest note — the Google round-trip is covered by test-e2e-db
+	// (which asserts the same error return) once a client exists.
+	check('(6) without an OAuth client the page says Google sign-in is not set up yet', /Google sign-in is not set up yet/.test(writeText));
+}
 
 // --- accessibility: landmarks, labels, alt text, lang --------------------------
 async function a11yAudit(url, label) {
@@ -158,7 +178,7 @@ async function a11yAudit(url, label) {
 }
 await a11yAudit(`${BASE}/`, 'homepage');
 await a11yAudit(`${BASE}/biz/monal-restaurant-islamabad`, 'biz page');
-await a11yAudit(`${BASE}/register`, 'register page');
+await a11yAudit(`${BASE}/claim/monal-restaurant-islamabad`, 'claim page');
 
 // --- contrast spot-check (body text vs page background) ------------------------
 {

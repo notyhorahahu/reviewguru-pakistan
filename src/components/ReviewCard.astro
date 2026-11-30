@@ -1,9 +1,8 @@
 ---
 // ReviewCard — one review on a business page.
 //
-// Helpful voting is server-persisted (POST /api/reviews/[id]/helpful)
-// for reviews that carry a DB id. Signed-in users vote; logged-out
-// users are sent to sign in (the button never silently does nothing).
+// Helpful voting is anonymous (POST /api/reviews/[id]/helpful), one
+// vote per browser — no account, no sign-in (the original's pattern).
 // Reviews WITHOUT a DB id (only when the DB is unreachable) keep the
 // old per-device localStorage vote as a fallback — it changes nothing
 // on the server. The "Verified" badge shows ONLY when the author
@@ -23,16 +22,13 @@ interface Props {
 	reviewId?: number | null;
 	/** True only when author email verified AND review approved. */
 	verified?: boolean;
-	/** Whether the viewing user is signed in. */
-	signedIn?: boolean;
-	/** The viewing user's vote on this review: 1, -1, or 0/none. */
+	/** This browser's vote on this review: 1 or 0/none. */
 	userVote?: number;
 }
 
 const { review, businessName, reviewKey, anchorId } = Astro.props;
 const reviewId = Astro.props.reviewId ?? null;
 const verified = Astro.props.verified ?? false;
-const signedIn = Astro.props.signedIn ?? false;
 const userVote = Astro.props.userVote ?? 0;
 
 function relativeDate(iso: string): string {
@@ -131,7 +127,6 @@ const sourceLabel =
 			data-key={reviewKey}
 			data-base={review.helpfulCount}
 			data-review-id={reviewId ?? ''}
-			data-signed-in={signedIn ? 'true' : 'false'}
 			data-user-vote={userVote}
 			aria-pressed={userVote === 1 ? 'true' : 'false'}
 		>
@@ -268,12 +263,7 @@ const sourceLabel =
 				return;
 			}
 
-			// Server vote: sign-in required.
-			if (btn.getAttribute('data-signed-in') !== 'true') {
-				const next = encodeURIComponent(window.location.pathname + window.location.search);
-				window.location.href = `/login?next=${next}`;
-				return;
-			}
+			// Server vote: anonymous, one per browser (cookie-guarded).
 			const voted = btn.hasAttribute('disabled');
 			const vote = voted ? 0 : 1;
 			btn.setAttribute('disabled', '');
@@ -288,11 +278,6 @@ const sourceLabel =
 				});
 				const out = await res.json();
 				if (!res.ok || !out.ok) {
-					if (res.status === 401) {
-						const next = encodeURIComponent(window.location.pathname + window.location.search);
-						window.location.href = `/login?next=${next}`;
-						return;
-					}
 					throw new Error(out.error || 'Could not save your vote.');
 				}
 				countEl.textContent = String(out.helpfulCount ?? 0);
@@ -336,11 +321,6 @@ const sourceLabel =
 					});
 					const out = await res.json();
 					if (!res.ok || !out.ok) {
-						if (res.status === 401) {
-							const next = encodeURIComponent(window.location.pathname + window.location.search);
-							window.location.href = `/login?next=${next}`;
-							return;
-						}
 						throw new Error(out.error || 'Could not send your report.');
 					}
 					if (okEl) {

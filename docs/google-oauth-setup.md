@@ -1,4 +1,4 @@
-# ReviewGuru Pakistan — Google OAuth setup (Phase 4)
+# ReviewGuru Pakistan — Google OAuth setup (Phase 4, reworked 30 Nov 2026)
 
 **Status:** the code is FULLY implemented (`src/lib/oauth-google.ts`,
 `GET /api/auth/google`, `GET /api/auth/google/callback`) — but Google
@@ -6,8 +6,18 @@ sign-in **cannot work until a Google OAuth client is created**. That is
 a Google-account action by the site owner; no code change is needed
 after it, only three environment variables.
 
-Until then: the Google buttons are **hidden** (never dead buttons) and
-email + password sign-in is the only path. Nothing is faked.
+Google sign-in is used for ONE thing only: posting a review. The
+original ReviewGuru.lk has no login/register/admin section, and
+neither does this site any more (removed 30 Nov 2026 — see
+docs/removal-login-admin.md). There is no `/login` page, no account,
+no session: a visitor writes a review, taps **Continue with Google
+to post**, and the callback sends them straight back to the
+write-review page with a signed reviewer cookie (`rgp_reviewer`).
+No user row is created.
+
+Until the OAuth client exists: the Google button is **hidden** (never
+a dead button) and the write-review page says so honestly. Nothing
+is faked.
 
 ## Exact steps (Google Cloud Console)
 
@@ -49,20 +59,21 @@ email + password sign-in is the only path. Nothing is faked.
        `https://reviewguru-pakistan.vercel.app/api/auth/google/callback`
    - Redeploy (or wait for the next deployment) so the new env vars
      take effect.
-6. Verify: open the live site, click **Sign up** — the **Continue
-   with Google** button is now visible. Click it → Google's account
-   chooser → back to `/account`, signed in. A Google-only account is
-   created with no password (sign-in with email + password will not
-   work for it, by design).
+6. Verify: open the live site, open any business, tap **Write a
+   review**, fill the form and tap **Continue with Google to post**.
+   Google's account chooser appears → back to the same write-review
+   page, draft intact, now showing **Posting as your name** —
+   tap **Submit my review**. The review is stored pending
+   moderation; no account is created anywhere.
 
 ## How the code behaves at each stage
 
 | State | What the user sees |
 |---|---|
-| Any of the three env vars missing | No Google button anywhere (login, register). Email + password only. `GET /api/auth/google` redirects to `/login?error=google-unavailable`. |
+| Any of the three env vars missing | No Google button anywhere. The write-review page says Google sign-in is not set up yet. `GET /api/auth/google` redirects back to the write-review page with `?error=google-unavailable`. |
 | Env vars set, redirect URI wrong in the Console | Google shows `redirect_uri_mismatch` (a Google error page, not ours). Fix the URI in step 4 — it must match `GOOGLE_REDIRECT_URI` exactly. |
 | Env vars set, consent screen in Testing, user not listed | Google shows an access error for that user. Add them under Test users or publish the app. |
-| All set correctly | Full flow works: chooser → callback → session → `/account`. |
+| All set correctly | Full flow works: chooser → callback → signed reviewer cookie → back to the write-review page → submit. |
 
 ## Security notes
 
@@ -72,14 +83,17 @@ email + password sign-in is the only path. Nothing is faked.
 - Tokens are exchanged server-to-server; the client secret never
   leaves the server. Access tokens are used once (to fetch the
   profile) and never stored.
-- Google-only accounts have `password_hash = NULL` and can never sign
-  in with a password. If the same email later signs up with a
-  password, the Google identity is linked to that account instead of
-  creating a duplicate (the email is verified by Google, so linking
-  is safe).
-- If Google says the email is verified, the account is marked
-  verified too. An unverified Google email is never trusted.
+- The reviewer cookie (`rgp_reviewer`, 7 days, httpOnly) is HMAC-signed
+  with `GOOGLE_CLIENT_SECRET` — a visitor cannot forge a name or
+  email. It carries only the Google-verified name + email and a
+  hash of the Google id is stored with the review (migration 007's
+  `reviewer_key`) so one Google identity cannot review the same
+  business twice.
+- If Google says the email is verified, the review is marked
+  verified too (migration 007's `reviewer_email_verified`) — that is
+  what the Verified badge on the review means. An unverified Google
+  email is never trusted.
 - To revoke: delete the OAuth client in the Console (step 4) and
-  remove the three env vars in Vercel. Existing sessions keep working
-  until they expire (7 days) — sign users out sooner by deleting
-  their `sessions` rows if needed.
+  remove the three env vars in Vercel. Existing reviewer cookies
+  stop working as soon as the secret changes; no sessions exist to
+  clean up.

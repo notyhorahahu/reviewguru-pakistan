@@ -6,7 +6,7 @@
 //
 // NEVER log: passwords, session/token values, raw IPs, DATABASE_URL or
 // any credential. IPs are logged only as SHA-256 hashes (see hashIp in
-// auth.ts) and only when a caller explicitly passes one in. Error
+// security.ts) and only when a caller explicitly passes one in. Error
 // objects are reduced to { name, message, code? } — never a stack
 // containing a connection string, and never the raw error when it may
 // embed one. Keep messages short and greppable: the daily-check script

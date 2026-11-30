@@ -5,14 +5,9 @@
 // instance has its own InMemoryRateLimiter, so this limiter is a
 // best-effort PER-INSTANCE guard only: it slows a casual abuser
 // hitting one warm instance, it does NOT stop a distributed attack.
-// The source of truth for auth lockout is the DATABASE counter in
-// users.failed_login_attempts + locked_until (see src/lib/auth.ts:
-// recordFailedLogin / isLockedOut) — that counter is shared by every
-// instance and is what actually locks an account. Use this in-memory
-// limiter for:
-//   * per-IP / per-email throttling of login + signup attempts, and
-//   * general per-IP throttling of public API routes,
-// and NEVER rely on it alone for anything security-critical.
+// There are no accounts on this site, so there is no lockout to
+// enforce — this limiter is only a per-IP throttle on the public API
+// routes, and NEVER rely on it alone for anything security-critical.
 // A future step (Phase 9) can swap the store for Upstash Redis or a
 // DB-backed bucket if real cross-instance limiting is needed.
 //
@@ -74,7 +69,7 @@ export class InMemoryRateLimiter {
 		return { allowed: true, remaining: this.max - entry.count, resetAt: entry.resetAt };
 	}
 
-	/** Clear one key (e.g. after a successful login). */
+	/** Clear one key. */
 	reset(key: string): void {
 		this.hits.delete(key);
 	}
@@ -110,16 +105,10 @@ export function createRateLimiter(
  * construct a new limiter per request (a per-request limiter would
  * never see a second hit and would limit nothing).
  *
- * Key by `login:<ip-hash>:<email>` for auth attempts (10 / 15 min)
- * and by `api:<ip-hash>` for general API traffic (100 / min).
- * Keys must use the HASHED ip (hashIp in src/lib/auth.ts), never the
- * raw IP — the limiter map lives in memory and must not hold PII.
+ * Key by `api:<ip-hash>` for general API traffic (100 / min).
+ * Keys must use the HASHED ip (hashIp in src/lib/security.ts), never
+ * the raw IP — the limiter map lives in memory and must not hold PII.
  */
-export const authAttemptsLimiter = new InMemoryRateLimiter({
-	windowMs: 15 * 60 * 1000,
-	max: 10,
-});
-
 export const apiLimiter = new InMemoryRateLimiter({
 	windowMs: 60 * 1000,
 	max: 100,

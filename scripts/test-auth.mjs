@@ -1,45 +1,57 @@
-// ReviewGuru Pakistan — auth foundation unit tests (Worker C).
+// ReviewGuru Pakistan — no-accounts unit tests (was: auth foundation).
 // Run: node scripts/test-auth.mjs   (exit 0 = all pass, 1 = any fail)
 // Also wired as: npm test
 //
-// Tests ONLY the pure functions (password hash/verify, token hash,
-// validation, CSRF, rate-limit logic, guards). They need NO live DB
-// and NO DATABASE_URL: nothing here touches the network.
-// The DB-backed functions (createUser, createSession, getSessionByToken,
-// verifyEmailToken, resetPasswordWithToken, auditLog, ...) are NOT
-// tested here — they get integration tests in Phase 9, after
-// migration 004 is applied to Neon. Do NOT claim they are tested.
+// Login/register/admin were REMOVED 30 Nov 2026 (same-to-same with
+// ReviewGuru.lk — the original has no accounts). This file now tests
+// what replaced them, using ONLY pure functions — NO live DB and NO
+// DATABASE_URL, nothing here touches the network:
+//   * security.ts: tokens, IP hashing, CSRF, anonymous-vote cookies
+//   * oauth-google.ts: signed reviewer identity (Google at post time)
+//     + safe `next` URLs (write-review only, never an open redirect)
+//   * validation.ts + rate-limit.ts (unchanged public behaviour)
+//   * REGRESSION: every removed login/register/admin page, API route
+//     and lib file must NOT exist on disk.
+// The DB-backed anonymous flows (review post, vote, report, claim)
+// get integration tests in scripts/test-journey-db.mjs against pg-mem.
 //
 // Node v22.18+ / v24 strips types from .ts imports natively, so this
 // script imports src/lib/*.ts directly. The extensionless relative
-// imports inside auth.ts ('./db') are resolved by the test-only hook
-// in ./test-ts-hooks.mjs (registered below before any import).
+// imports inside the libs ('./security') are resolved by the test-only
+// hook in ./test-ts-hooks.mjs (registered below before any import).
 
 import { register } from 'node:module';
+import { existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 register('./test-ts-hooks.mjs', import.meta.url);
 
+// Fake Google OAuth config for the reviewer-identity tests only —
+// no network, no real client: the HMAC key is this throwaway secret.
+process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret-for-unit-tests-only';
+process.env.GOOGLE_REDIRECT_URI = 'http://localhost:4321/api/auth/google/callback';
+
 const {
-	AuthError,
 	CSRF_COOKIE_NAME,
-	EMAIL_VERIFICATION_TTL_MS,
-	LOCKOUT_MINUTES,
-	MAX_FAILED_LOGIN_ATTEMPTS,
-	PASSWORD_RESET_TTL_MS,
-	SESSION_COOKIE_NAME,
-	SESSION_TTL_DAYS,
-	SESSION_TTL_MS,
+	VOTER_COOKIE_NAME,
+	VOTES_COOKIE_NAME,
 	generateCsrfToken,
 	generateToken,
 	hashIp,
-	hashPassword,
 	hashToken,
-	requireAuth,
-	requireRole,
+	readVotesCookie,
 	validateCsrfToken,
-	verifyPassword,
-	verifyPasswordHash,
-} = await import('../src/lib/auth.ts');
+} = await import('../src/lib/security.ts');
+
+const {
+	REVIEWER_COOKIE_NAME,
+	isGoogleOAuthConfigured,
+	safeOAuthNext,
+	signReviewerIdentity,
+	verifyReviewerIdentity,
+} = await import('../src/lib/oauth-google.ts');
 
 const {
 	validateDisplayName,
@@ -53,6 +65,8 @@ const {
 
 const { InMemoryRateLimiter } = await import('../src/lib/rate-limit.ts');
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
 const results = [];
 function check(name, pass, detail = '') {
 	results.push({ name, pass, detail });
@@ -62,31 +76,77 @@ function eq(a, b) {
 	return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// --- constants ------------------------------------------------------------
-check('session cookie name is rgp_session', SESSION_COOKIE_NAME === 'rgp_session');
-check('csrf cookie name is rgp_csrf', CSRF_COOKIE_NAME === 'rgp_csrf');
-check('session TTL is 7 days', SESSION_TTL_DAYS === 7 && SESSION_TTL_MS === 7 * 24 * 60 * 60 * 1000);
-check('email verification TTL is 24h', EMAIL_VERIFICATION_TTL_MS === 24 * 60 * 60 * 1000);
-check('password reset TTL is 1h', PASSWORD_RESET_TTL_MS === 60 * 60 * 1000);
-check('lockout policy is 5 attempts / 15 min', MAX_FAILED_LOGIN_ATTEMPTS === 5 && LOCKOUT_MINUTES === 15);
+// --- removed login/register/admin files must not exist ----------------------
+const REMOVED_FILES = [
+	'src/pages/account.astro',
+	'src/pages/login.astro',
+	'src/pages/logout.astro',
+	'src/pages/register.astro',
+	'src/pages/forgot-password.astro',
+	'src/pages/reset-password.astro',
+	'src/pages/verify-email.astro',
+	'src/pages/admin/index.astro',
+	'src/pages/admin/login.astro',
+	'src/pages/admin/users.astro',
+	'src/pages/admin/businesses.astro',
+	'src/pages/admin/reviews.astro',
+	'src/pages/admin/reports.astro',
+	'src/pages/admin/claims.astro',
+	'src/pages/admin/appeals.astro',
+	'src/pages/admin/audit-log.astro',
+	'src/pages/admin/settings.astro',
+	'src/components/AdminNav.astro',
+	'src/pages/api/admin/stats.ts',
+	'src/pages/api/admin/appeals/[id]/decide.ts',
+	'src/pages/api/admin/businesses/[slug]/visibility.ts',
+	'src/pages/api/admin/claims/[id]/decide.ts',
+	'src/pages/api/admin/reports/[id]/resolve.ts',
+	'src/pages/api/admin/reviews/[id]/moderate.ts',
+	'src/pages/api/admin/users/[id]/active.ts',
+	'src/pages/api/admin/users/[id]/role.ts',
+	'src/pages/api/auth/change-password.ts',
+	'src/pages/api/auth/delete-account-request.ts',
+	'src/pages/api/auth/forgot-password.ts',
+	'src/pages/api/auth/login.ts',
+	'src/pages/api/auth/logout.ts',
+	'src/pages/api/auth/me.ts',
+	'src/pages/api/auth/register.ts',
+	'src/pages/api/auth/reset-password.ts',
+	'src/pages/api/auth/verify-email.ts',
+	'src/pages/api/reviews/[id]/appeal.ts',
+	'src/pages/api/reviews/[id].ts',
+	'src/lib/auth.ts',
+	'src/lib/admin-guard.ts',
+];
+let removedGone = 0;
+for (const f of REMOVED_FILES) {
+	if (!existsSync(join(ROOT, f))) removedGone += 1;
+	else check(`removed file is gone: ${f}`, false);
+}
+check(
+	`all ${REMOVED_FILES.length} removed login/admin files are gone`,
+	removedGone === REMOVED_FILES.length,
+	`${removedGone}/${REMOVED_FILES.length} gone`,
+);
+// ...and the Google-only auth pair + the kept review/claim APIs stay.
+for (const f of [
+	'src/pages/api/auth/google.ts',
+	'src/pages/api/auth/google/callback.ts',
+	'src/pages/api/reviews/index.ts',
+	'src/pages/api/reviews/[id]/helpful.ts',
+	'src/pages/api/reviews/[id]/report.ts',
+	'src/pages/api/claims.ts',
+	'src/pages/api/health.ts',
+	'src/pages/write-review/[slug].astro',
+	'src/pages/claim/[slug].astro',
+]) {
+	check(`kept file still exists: ${f}`, existsSync(join(ROOT, f)));
+}
 
-// --- password hashing (scrypt) --------------------------------------------
-const pw = 'CorrectHorse9';
-const h1 = hashPassword(pw);
-const h2 = hashPassword(pw);
-check('hashPassword returns scrypt$v1$ format', h1.startsWith('scrypt$v1$16384$8$1$'));
-check('same password hashes differently (random salt)', h1 !== h2);
-check('verifyPasswordHash round-trips both hashes', verifyPasswordHash(pw, h1) && verifyPasswordHash(pw, h2));
-check('verifyPasswordHash rejects wrong password', !verifyPasswordHash('WrongPass1', h1));
-check('verifyPasswordHash rejects empty password', !verifyPasswordHash('', h1));
-check('verifyPasswordHash rejects malformed hash', !verifyPasswordHash(pw, 'not-a-hash'));
-check('verifyPasswordHash rejects null hash', !verifyPasswordHash(pw, null));
-const tamperedParts = h1.split('$');
-tamperedParts[6] = (tamperedParts[6][0] === '0' ? '1' : '0') + tamperedParts[6].slice(1);
-check('verifyPasswordHash rejects tampered hash', !verifyPasswordHash(pw, tamperedParts.join('$')));
-check('verifyPasswordHash rejects huge-N hash (DoS guard)', !verifyPasswordHash(pw, 'scrypt$v1$1073741824$8$1$' + '00'.repeat(32) + '$' + '00'.repeat(64)));
-check('verifyPassword works via user object', verifyPassword({ passwordHash: h1 }, pw));
-check('verifyPassword fails for Google-only account (null hash)', !verifyPassword({ passwordHash: null }, pw));
+// --- constants ------------------------------------------------------------
+check('csrf cookie name is rgp_csrf', CSRF_COOKIE_NAME === 'rgp_csrf');
+check('reviewer cookie name is rgp_reviewer', REVIEWER_COOKIE_NAME === 'rgp_reviewer');
+check('voter cookie names are rgp_voter / rgp_votes', VOTER_COOKIE_NAME === 'rgp_voter' && VOTES_COOKIE_NAME === 'rgp_votes');
 
 // --- tokens + IP hashing ---------------------------------------------------
 const t1 = generateToken();
@@ -107,30 +167,48 @@ check('validateCsrfToken rejects mismatch', !validateCsrfToken(csrf, generateCsr
 check('validateCsrfToken rejects missing values', !validateCsrfToken(null, csrf) && !validateCsrfToken(csrf, null) && !validateCsrfToken('', ''));
 check('validateCsrfToken rejects different lengths (no throw)', !validateCsrfToken('short', csrf));
 
-// --- guards ----------------------------------------------------------------
-const customer = { id: 'u1', email: 'a@b.pk', displayName: 'A', role: 'customer', emailVerifiedAt: null, createdAt: new Date() };
-const admin = { ...customer, id: 'u2', role: 'admin' };
-check('requireRole passes for allowed role', requireRole(admin, 'admin', 'moderator') === admin);
-check('requireRole passes for customer on own role', requireRole(customer, 'customer') === customer);
-try {
-	requireRole(customer, 'admin');
-	check('requireRole throws 403 for wrong role', false);
-} catch (err) {
-	check('requireRole throws 403 for wrong role', err instanceof AuthError && err.code === 'forbidden' && err.status === 403);
-}
-try {
-	requireRole(null, 'admin');
-	check('requireRole throws 401 when signed out', false);
-} catch (err) {
-	check('requireRole throws 401 when signed out', err instanceof AuthError && err.code === 'unauthenticated' && err.status === 401);
-}
-try {
-	requireAuth(undefined);
-	check('requireAuth throws 401 when signed out', false);
-} catch (err) {
-	check('requireAuth throws 401 when signed out', err instanceof AuthError && err.status === 401);
-}
-check('requireAuth returns the user when signed in', requireAuth(customer) === customer);
+// --- reviewer identity (Google at post time, signed cookie) -----------------
+check('Google OAuth reads as configured in this test env', isGoogleOAuthConfigured());
+const profile = { sub: 'google-sub-123', email: 'Ayesha.Test@Example.pk', emailVerified: true, name: 'Ayesha Test', picture: null };
+const signed = signReviewerIdentity(profile);
+check('signReviewerIdentity returns payload.signature', signed.split('.').length === 2);
+const ident = verifyReviewerIdentity(signed);
+check('verifyReviewerIdentity round-trips the profile', ident?.sub === 'google-sub-123' && ident?.name === 'Ayesha Test' && ident?.emailVerified === true);
+check('verifyReviewerIdentity lowercases the email', ident?.email === 'ayesha.test@example.pk');
+check('verifyReviewerIdentity rejects a forged payload', (() => {
+	const [payload] = signed.split('.');
+	return verifyReviewerIdentity(`${payload}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`) === null;
+})());
+check('verifyReviewerIdentity rejects a tampered name', (() => {
+	const fake = Buffer.from(JSON.stringify({ sub: 'google-sub-123', name: 'Mallory', email: 'a@b.pk', emailVerified: true, exp: Date.now() + 60000 }), 'utf8').toString('base64url');
+	return verifyReviewerIdentity(`${fake}.${signed.split('.')[1]}`) === null;
+})());
+check('verifyReviewerIdentity rejects an expired identity', (() => {
+	const expired = Buffer.from(JSON.stringify({ sub: 'x', name: 'Old', email: 'a@b.pk', emailVerified: true, exp: Date.now() - 1000 }), 'utf8').toString('base64url');
+	return verifyReviewerIdentity(`${expired}.${signed.split('.')[1]}`) === null;
+})());
+check('verifyReviewerIdentity rejects garbage / missing', verifyReviewerIdentity(null) === null && verifyReviewerIdentity('') === null && verifyReviewerIdentity('not-a-cookie') === null);
+check('signReviewerIdentity falls back to the email local-part for a name', (() => {
+	const noName = signReviewerIdentity({ sub: 's2', email: 'ali.raza@example.pk', emailVerified: false, name: null, picture: null });
+	return verifyReviewerIdentity(noName)?.name === 'ali raza';
+})());
+
+// --- safeOAuthNext: write-review only, never an open redirect ---------------
+check('safeOAuthNext allows a write-review URL', safeOAuthNext('/write-review/monal-restaurant-islamabad') === '/write-review/monal-restaurant-islamabad');
+check('safeOAuthNext rejects /login', safeOAuthNext('/login') === '/browse');
+check('safeOAuthNext rejects /admin', safeOAuthNext('/admin') === '/browse');
+check('safeOAuthNext rejects /account', safeOAuthNext('/account') === '/browse');
+check('safeOAuthNext rejects absolute URLs', safeOAuthNext('https://evil.example/x') === '/browse');
+check('safeOAuthNext rejects protocol-relative URLs', safeOAuthNext('//evil.example/x') === '/browse');
+check('safeOAuthNext rejects missing / bad input', safeOAuthNext(null) === '/browse' && safeOAuthNext('') === '/browse' && safeOAuthNext('/write-review/') === '/browse');
+
+// --- anonymous vote cookie parsing ------------------------------------------
+check('readVotesCookie parses a votes map', (() => {
+	const v = readVotesCookie(encodeURIComponent(JSON.stringify({ 42: 1, 7: 1 })));
+	return v.get(42) === 1 && v.get(7) === 1 && v.size === 2;
+})());
+check('readVotesCookie ignores non-1 votes', readVotesCookie(encodeURIComponent(JSON.stringify({ 42: 0 }))).size === 0);
+check('readVotesCookie returns empty for garbage / missing', readVotesCookie('%%%').size === 0 && readVotesCookie(null).size === 0 && readVotesCookie('').size === 0);
 
 // --- validation: email ------------------------------------------------------
 check('validateEmail accepts normal address', validateEmail('arslan@example.com').ok);

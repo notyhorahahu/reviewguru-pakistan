@@ -10,14 +10,13 @@
 //       apiLimiter from src/lib/rate-limit.ts (100/min/IP); on excess
 //       returns 429 with Retry-After. HONEST LIMIT: this is a
 //       per-instance guard only — Vercel functions do not share memory
-//       (see the header note in rate-limit.ts). Auth routes get their
-//       own DB-backed lockout in auth.ts; this middleware never gates
-//       auth and never decides who may do what.
+//       (see the header note in rate-limit.ts). This middleware never
+//       gates who may do what — there are no accounts on this site.
 //   (c) One request log line per request (method, path, status,
 //       duration, requestId) via the structured logger. NO raw IPs are
 //       logged — the limiter key uses hashIp (SHA-256) only.
 //
-// No auth gating here (the API worker owns auth checks per-route).
+// No account gating here (there are no accounts on this site).
 // Cache-Control for public HTML pages is also set here (SEC-04):
 // `public, s-maxage=60, stale-while-revalidate=300` on successful GET
 // HTML responses, so the CDN serves repeat hits without re-rendering.
@@ -26,7 +25,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { defineMiddleware } from 'astro:middleware';
-import { hashIp } from './lib/auth';
+import { hashIp } from './lib/security';
 import { logInfo } from './lib/logger';
 import { apiLimiter } from './lib/rate-limit';
 
@@ -38,7 +37,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
 	// (b) Per-IP rate limit on API routes (health exempt — monitoring).
 	if (pathname.startsWith('/api/') && pathname !== '/api/health') {
-		const ipHash = hashIp(context.clientAddress);
+		// context.clientAddress THROWS when Astro renders a prerendered
+		// page (e.g. the 404 for a deleted route) — the getter is only
+		// available for server-rendered routes. Guard it: an unknown
+		// IP still gets a (shared) limiter bucket, and the request
+		// reaches its real 404 instead of a 500.
+		let clientAddress: string | null = null;
+		try {
+			clientAddress = context.clientAddress ?? null;
+		} catch {
+			clientAddress = null;
+		}
+		const ipHash = hashIp(clientAddress);
 		const key = `api:${ipHash ?? 'unknown'}`;
 		const result = apiLimiter.check(key);
 		if (!result.allowed) {

@@ -2,12 +2,16 @@
 //
 // Runs against a LOCAL dev server (`astro dev`, DATABASE_URL UNSET —
 // the app falls back to seed.json). No live DB is touched: with no
-// DATABASE_URL every write path must answer 503 "accounts are being
-// set up" (or 401/403 before it ever reaches the DB), never 500 and
+// DATABASE_URL every DB-backed write path must answer 503 "being set
+// up" (or 401/403 before it ever reaches the DB), never 500 and
 // never a silent success. The write-path happy paths are covered by
 // scripts/test-journey-db.mjs against a scratch local PostgreSQL;
-// this file covers the public read journey + the auth/validation
-// guard behaviour that is reachable without a DB.
+// this file covers the public read journey + the no-accounts guard
+// behaviour that is reachable without a DB:
+//   * removed login/register/admin pages + APIs answer 404,
+//   * the header carries no sign-in link,
+//   * write-review shows the Google-at-post-time flow,
+//   * anonymous vote/report/claim validation + CSRF still hold.
 //
 // Usage: start the dev server first (it is normally already running
 // on :4321), then:  node scripts/test-api-local.mjs
@@ -55,6 +59,7 @@ async function postJson(path, body, extraHeaders = {}) {
 		'(1) homepage has no "coming soon / not saved yet" strings',
 		!/coming soon|not saved yet|no backend yet/i.test(text),
 	);
+	check('(1) homepage header has no sign-in / sign-up link', !text.includes('href="/login"') && !text.includes('href="/register"') && !/Sign in|Sign up/.test(text));
 }
 
 // --- security headers (SEC-11) ---------------------------------------------
@@ -142,6 +147,8 @@ if (isProd) {
 	check('(3) unknown business is 404', miss.status === 404, `status=${miss.status}`);
 	const bad = await get('/this-page-does-not-exist-xyz/');
 	check('(3) unknown page is branded 404', bad.status === 404 && !/Welcome to Astro/i.test(bad.text));
+	check('(3) biz page links Claim to the claim form, never a login page', text.includes('/claim/monal-restaurant-islamabad') && !text.includes('/login?next=/claim/'));
+	check('(3) biz page has no sign-in link', !text.includes('href="/login"') && !/Sign in/.test(text));
 }
 
 // --- (6) health + public review read ---------------------------------------
@@ -172,132 +179,167 @@ if (isProd) {
 	check('(6) GET /api/reviews rejects bad slug (400)', rBad.status === 400, `status=${rBad.status}`);
 }
 
-// --- auth pages render -------------------------------------------------------
+// --- (4) removed login/register/admin routes answer 404 --------------------
 {
-	const reg = await get('/register');
-	check('(4) /register loads (200)', reg.status === 200, `status=${reg.status}`);
-	check('(4) /register form has labelled inputs', /<label/i.test(reg.text));
-	const login = await get('/login');
-	check('(4) /login loads (200)', login.status === 200, `status=${login.status}`);
+	for (const path of [
+		'/login',
+		'/register',
+		'/logout',
+		'/account',
+		'/forgot-password',
+		'/reset-password',
+		'/verify-email',
+		'/admin',
+		'/admin/login',
+		'/admin/users',
+		'/admin/reviews',
+	]) {
+		const r = await get(path);
+		check(`(4) removed page ${path} is 404`, r.status === 404, `status=${r.status}`);
+	}
+	for (const path of [
+		'/api/auth/register',
+		'/api/auth/login',
+		'/api/auth/logout',
+		'/api/auth/me',
+		'/api/admin/stats',
+		'/api/reviews/1/appeal',
+	]) {
+		const r = await postJson(path, {});
+		check(`(4) removed API ${path} is 404`, r.status === 404, `status=${r.status}`);
+	}
 	const write = await get('/write-review/monal-restaurant-islamabad');
 	check('(4) /write-review loads (200)', write.status === 200, `status=${write.status}`);
-	const adminRes = await fetch(`${BASE}/admin`, { redirect: 'manual' });
-	check('(11) /admin redirects to login when signed out (302)', adminRes.status === 302, `status=${adminRes.status}`);
+	check(
+		// In dev no OAuth client exists, so the page honestly says Google
+		// sign-in is not set up yet instead of showing the button; with
+		// a client configured the button shows instead. Either way there
+		// is never a login link.
+		'(4) /write-review shows the Google-at-post-time flow, never a login link',
+		(/Continue with Google to post/.test(write.text) || /Google sign-in is not set up yet/.test(write.text)) &&
+			!write.text.includes('href="/login"') &&
+			!write.text.includes('href="/register"'),
+	);
+	const claim = await get('/claim/monal-restaurant-islamabad');
+	check('(4) /claim loads (200)', claim.status === 200, `status=${claim.status}`);
+	check('(4) /claim is a form with name + email fields', /claimant-name/.test(claim.text) && /claimant-email/.test(claim.text));
+	// Google OAuth not configured in dev: start redirects back honestly.
+	const g = await fetch(`${BASE}/api/auth/google?next=/write-review/monal-restaurant-islamabad`, { redirect: 'manual' });
+	check(
+		'(4) Google start without an OAuth client redirects to the write-review page (302)',
+		g.status === 302 && (g.headers.get('location') ?? '').includes('/write-review/monal-restaurant-islamabad?error=google-unavailable'),
+		`status=${g.status} location=${g.headers.get('location')}`,
+	);
 }
 
-// --- CSRF token issuance (register page sets the cookie) --------------------
+// --- CSRF token issuance (write-review page sets the cookie) --------------
 let csrfCookie = null;
 {
-	const reg = await get('/register');
-	const setCookie = reg.res.headers.get('set-cookie') ?? '';
+	const page = await get('/write-review/monal-restaurant-islamabad');
+	const setCookie = page.res.headers.get('set-cookie') ?? '';
 	const m = setCookie.match(/rgp_csrf=([^;]+)/);
 	csrfCookie = m ? decodeURIComponent(m[1]) : null;
-	check('(4) /register sets rgp_csrf cookie', Boolean(csrfCookie));
+	check('(4) /write-review sets rgp_csrf cookie', Boolean(csrfCookie));
 }
 
-// --- (4) register: validation + CSRF + honest 503 without DB ---------------
+// --- (9) anonymous claim validation + CSRF + honest 503 without DB ---------
 {
-	const badEmail = await postJson('/api/auth/register', {
-		email: 'notanemail',
-		password: 'Passw0rd1',
-		displayName: 'Test User',
+	const csrfHeaders = csrfCookie
+		? { cookie: `rgp_csrf=${csrfCookie}`, 'x-csrf-token': csrfCookie }
+		: {};
+	const badEmail = await postJson(
+		'/api/claims',
+		{
+			businessSlug: 'monal-restaurant-islamabad',
+			claimantName: 'Test Owner',
+			claimantEmail: 'notanemail',
+			verificationNote: 'I own this restaurant, here is proof.',
+		},
+		csrfHeaders,
+	);
+	check('(9) claim rejects a bad email (400)', badEmail.status === 400, `status=${badEmail.status}`);
+	const shortNote = await postJson(
+		'/api/claims',
+		{
+			businessSlug: 'monal-restaurant-islamabad',
+			claimantName: 'Test Owner',
+			claimantEmail: 'owner@example.pk',
+			verificationNote: 'short',
+		},
+		csrfHeaders,
+	);
+	check('(9) claim rejects a short verification note (400)', shortNote.status === 400, `status=${shortNote.status}`);
+	const noCsrf = await postJson('/api/claims', {
+		businessSlug: 'monal-restaurant-islamabad',
+		claimantName: 'Test Owner',
+		claimantEmail: 'owner@example.pk',
+		verificationNote: 'I own this restaurant, here is proof.',
 	});
-	check('(4) register rejects bad email (400)', badEmail.status === 400, `status=${badEmail.status}`);
-	const weakPw = await postJson('/api/auth/register', {
-		email: 'test@example.com',
-		password: 'short',
-		displayName: 'Test User',
-	});
-	check('(4) register rejects weak password (400)', weakPw.status === 400, `status=${weakPw.status}`);
-	const noCsrf = await postJson('/api/auth/register', {
-		email: 'test@example.com',
-		password: 'Passw0rd1',
-		displayName: 'Test User',
-	});
-	check('(4) register without CSRF is 403', noCsrf.status === 403, `status=${noCsrf.status}`);
+	check('(9) claim without CSRF is 403', noCsrf.status === 403, `status=${noCsrf.status}`);
 	if (csrfCookie) {
 		const withCsrf = await postJson(
-			'/api/auth/register',
-			{ email: 'test@example.com', password: 'Passw0rd1', displayName: 'Test User' },
+			'/api/claims',
+			{
+				businessSlug: 'monal-restaurant-islamabad',
+				claimantName: 'Test Owner',
+				claimantEmail: 'owner@example.pk',
+				verificationNote: 'I own this restaurant, here is proof.',
+			},
 			{ cookie: `rgp_csrf=${csrfCookie}`, 'x-csrf-token': csrfCookie },
 		);
 		check(
-			'(4) register with valid CSRF but no DB answers honest 503 (never 500)',
+			'(9) claim with valid CSRF but no DB answers honest 503 (never 500)',
 			withCsrf.status === 503 && /being set up/i.test(withCsrf.json?.error ?? ''),
 			`status=${withCsrf.status} error=${withCsrf.json?.error ?? ''}`,
 		);
-		check(
-			'(4) register 503 never leaks a stack trace',
-			!withCsrf.text.includes(' at ') || !withCsrf.text.includes('node:'),
-			'',
-		);
 	} else {
-		check('(4) register with valid CSRF but no DB answers honest 503', false, 'no CSRF cookie to test with');
+		check('(9) claim with valid CSRF but no DB answers honest 503', false, 'no CSRF cookie to test with');
 	}
 }
 
-// --- login: validation + generic 401 path -----------------------------------
-{
-	const badEmail = await postJson('/api/auth/login', { email: 'nope', password: 'x' });
-	check('login rejects bad email shape (400)', badEmail.status === 400, `status=${badEmail.status}`);
-	const noPw = await postJson('/api/auth/login', { email: 'a@b.pk', password: '' });
-	check('login rejects missing password (400)', noPw.status === 400, `status=${noPw.status}`);
-	const noCsrf = await postJson('/api/auth/login', { email: 'a@b.pk', password: 'Whatever1' });
-	check('login without CSRF is 403', noCsrf.status === 403, `status=${noCsrf.status}`);
-	if (csrfCookie) {
-		const withCsrf = await postJson(
-			'/api/auth/login',
-			{ email: 'a@b.pk', password: 'Whatever1' },
-			{ cookie: `rgp_csrf=${csrfCookie}`, 'x-csrf-token': csrfCookie },
-		);
-		// No DB: isLockedOut throws "DATABASE_URL is not set" -> honest 503.
-		check(
-			'login with valid CSRF but no DB answers honest 503 (never a fake 401)',
-			withCsrf.status === 503,
-			`status=${withCsrf.status} error=${withCsrf.json?.error ?? ''}`,
-		);
-	}
-}
-
-// --- unauthenticated write paths: 401 before any DB touch -------------------
+// --- write paths without an identity: 401/403 before any DB touch ---------
 {
 	const review = await postJson('/api/reviews', {
 		businessSlug: 'monal-restaurant-islamabad',
 		rating: 5,
 		body: 'x'.repeat(50),
 	});
-	check('(6) POST /api/reviews signed out is 401', review.status === 401, `status=${review.status}`);
+	check('(6) POST /api/reviews without Google sign-in is 401', review.status === 401, `status=${review.status}`);
 	const report = await postJson('/api/reviews/1/report', { reason: 'spam' });
-	check('(8) POST /api/reviews/1/report signed out is 401', report.status === 401, `status=${report.status}`);
+	check('(8) POST /api/reviews/1/report without CSRF is 403', report.status === 403, `status=${report.status}`);
 	const helpful = await postJson('/api/reviews/1/helpful', { vote: 1 });
-	check('POST /api/reviews/1/helpful signed out is 401', helpful.status === 401, `status=${helpful.status}`);
-	const claim = await postJson('/api/claims', {
-		businessSlug: 'monal-restaurant-islamabad',
-		verificationNote: 'I own this restaurant, here is proof.',
-	});
-	check('(9) POST /api/claims signed out is 401', claim.status === 401, `status=${claim.status}`);
-	const me = await get('/api/auth/me');
-	check('GET /api/auth/me signed out is 401', me.status === 401, `status=${me.status}`);
-}
-
-// --- moderator / admin guard: 401 when signed out ---------------------------
-{
-	const mod = await postJson('/api/admin/reviews/1/moderate', { action: 'approve', confirm: true });
-	check('(10) POST /api/admin/reviews/1/moderate signed out is 401', mod.status === 401, `status=${mod.status}`);
-	const res = await postJson('/api/admin/reports/00000000-0000-0000-0000-000000000000/resolve', {
-		status: 'dismissed',
-		confirm: true,
-	});
-	check('(10) POST /api/admin/reports/:id/resolve signed out is 401', res.status === 401, `status=${res.status}`);
-	const users = await get('/api/admin/stats');
-	check('(11) GET /api/admin/stats signed out is 401', users.status === 401, `status=${users.status}`);
+	check('POST /api/reviews/1/helpful without CSRF is 403', helpful.status === 403, `status=${helpful.status}`);
+	if (csrfCookie) {
+		const headers = { cookie: `rgp_csrf=${csrfCookie}`, 'x-csrf-token': csrfCookie };
+		const helpfulDb = await postJson('/api/reviews/1/helpful', { vote: 1 }, headers);
+		check(
+			'POST /api/reviews/1/helpful with CSRF but no DB answers honest 503',
+			helpfulDb.status === 503,
+			`status=${helpfulDb.status}`,
+		);
+		const badVote = await postJson('/api/reviews/1/helpful', { vote: 5 }, headers);
+		check('POST /api/reviews/1/helpful rejects a bad vote (400)', badVote.status === 400, `status=${badVote.status}`);
+		const badReason = await postJson('/api/reviews/1/report', { reason: 'nonsense' }, headers);
+		check('POST /api/reviews/1/report rejects a bad reason (400)', badReason.status === 400, `status=${badReason.status}`);
+		const reportDb = await postJson('/api/reviews/1/report', { reason: 'spam' }, headers);
+		check(
+			'POST /api/reviews/1/report with CSRF but no DB answers honest 503',
+			reportDb.status === 503,
+			`status=${reportDb.status}`,
+		);
+	}
 }
 
 // --- invalid JSON body -------------------------------------------------------
 {
-	const bad = await fetch(`${BASE}/api/auth/register`, {
+	const headers = { 'content-type': 'application/json' };
+	if (csrfCookie) {
+		headers.cookie = `rgp_csrf=${csrfCookie}`;
+		headers['x-csrf-token'] = csrfCookie;
+	}
+	const bad = await fetch(`${BASE}/api/claims`, {
 		method: 'POST',
-		headers: { 'content-type': 'application/json' },
+		headers,
 		body: '{not json',
 	});
 	check('malformed JSON body is 400 (never 500)', bad.status === 400, `status=${bad.status}`);

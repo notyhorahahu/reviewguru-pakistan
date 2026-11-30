@@ -12,11 +12,10 @@ import ReviewCard from '../../components/ReviewCard.astro';
 import StarRating from '../../components/StarRating.astro';
 import { dedupeBusinesses, getBestOf, getBusinessBySlug, getBusinessesByCategoryCity } from '../../lib/content';
 import { categoryBySlug } from '../../data/taxonomy';
-import { getCurrentUserSafe } from '../../lib/api-helpers';
+import { VOTES_COOKIE_NAME, readVotesCookie } from '../../lib/security';
 import {
 	getApprovedNativeReviews,
 	getReviewIdMap,
-	getUserVotesForReviews,
 	hasApprovedClaim,
 } from '../../lib/reviews';
 import { categoryCover, getReviewAggregates, jsonLd, mapsUrl, sortByBayesian } from '../../lib/site';
@@ -53,23 +52,22 @@ const isWinner = rank === 1;
 const hasReviews = (business?.reviewCount ?? 0) > 0;
 
 // Reviews, newest first — APPROVED native reviews + google-maps imports
-// only. Native reviews still pending moderation are NEVER rendered here
-// (they are visible only to their author on /account). Native reviews
+// only. Native reviews still pending moderation are NEVER rendered here.
+// Native reviews
 // from content.ts are dropped and re-loaded from the DB with their ids
 // (for voting/reporting) and verified flags, so nothing renders twice.
 const reviews = business
 	? [...business.reviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 	: [];
 
-const currentUser = await getCurrentUserSafe(Astro.cookies);
 const { ids: reviewIds } = business
 	? await getReviewIdMap(business.slug)
 	: { ids: new Map<string, number>() };
 const nativeApproved = business ? await getApprovedNativeReviews(business.slug) : [];
 const ownerVerified = business ? await hasApprovedClaim(business.slug) : false;
-const userVotes = currentUser
-	? await getUserVotesForReviews(currentUser.id, [...reviewIds.values()])
-	: new Map<number, number>();
+// Helpful votes are anonymous (one per browser): the visitor's votes
+// come from the `rgp_votes` cookie, never from an account.
+const browserVotes = readVotesCookie(Astro.cookies.get(VOTES_COOKIE_NAME)?.value);
 
 const importedReviews = reviews.filter((r) => r.source !== 'native');
 const nativeAsReviews: Review[] = nativeApproved.map((n) => ({
@@ -88,7 +86,7 @@ const displayReviews = [...importedReviews, ...nativeAsReviews].sort((a, b) =>
 );
 // Per-review wiring for ReviewCard: DB id (voting/reporting), verified
 // badge (verified email AND approved — enforced in lib/reviews.ts),
-// and the viewing user's existing vote.
+// and this browser's existing vote (anonymous cookie).
 const displayItems = displayReviews.map((r) => {
 	const key = `${r.reviewerName}|${r.createdAt}`;
 	const native = nativeApproved.find(
@@ -99,7 +97,7 @@ const displayItems = displayReviews.map((r) => {
 		review: r,
 		id,
 		verified: native?.verified ?? false,
-		vote: id ? (userVotes.get(id) ?? 0) : 0,
+		vote: id ? (browserVotes.get(id) ?? 0) : 0,
 	};
 });
 
@@ -156,7 +154,7 @@ if (business) {
 	});
 	faq.push({
 		q: `How do I write a review for ${business.name}?`,
-		a: `Sign in, open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. New reviews are checked by a moderator before they appear.`,
+		a: `Open the write-a-review page for ${business.name}, rate your visit and write at least 40 characters about your experience. When you post, you will sign in with Google. New reviews are checked by a moderator before they appear.`,
 	});
 }
 
@@ -419,7 +417,6 @@ const coverSrc = business
 												anchorId={`review-${i + 1}`}
 												reviewId={item.id}
 												verified={item.verified}
-												signedIn={!!currentUser}
 												userVote={item.vote}
 											/>
 										))}
@@ -537,11 +534,7 @@ const coverSrc = business
 							</p>
 							<p class="mt-4">
 								<a
-									href={
-										currentUser
-											? `/claim/${business.slug}`
-											: `/login?next=/claim/${business.slug}`
-									}
+									href={`/claim/${business.slug}`}
 									class="inline-flex min-h-11 items-center justify-center rounded-full bg-cta-navy px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
 								>
 									Claim this business

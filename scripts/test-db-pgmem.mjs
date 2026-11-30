@@ -2,12 +2,12 @@
 //
 // This module STANDS IN for src/lib/db.ts in tests only. It is NEVER
 // imported by the app: scripts/test-db-hooks.mjs redirects the './db'
-// import of src/lib/auth.ts, reviews.ts and moderation.ts to this file,
+// import of src/lib/reviews.ts and moderation.ts to this file,
 // so the real DB-backed functions run against an in-memory Postgres
 // instead of Neon. NOTHING here touches the network or any live DB.
 //
 // What pg-mem can and cannot do (verified by probe, 30 Nov 2026):
-//  * Migrations 001–006 apply cleanly AFTER two shims:
+//  * Migrations 001–007 apply cleanly AFTER two shims:
 //    (a) gen_random_uuid(), char_length() and length() are registered
 //        as JS functions (pg-mem ships almost no native functions);
 //    (b) the plpgsql set_updated_at() function + its BEFORE UPDATE
@@ -81,6 +81,7 @@ for (const f of [
 	'004-auth.sql',
 	'005-reviews-auth.sql',
 	'006-admin.sql',
+	'007-anonymous.sql',
 ]) {
 	const sql = stripPlpgsql(readFileSync(join(ROOT, 'db', 'migrations', f), 'utf8'));
 	await db.public.none(sql);

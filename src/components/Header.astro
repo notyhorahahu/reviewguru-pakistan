@@ -2,13 +2,9 @@
 // ReviewGuru Pakistan — sticky site header.
 // "Write a review" goes to /browse (pick a business to review).
 // Nav links live in the desktop nav (lg+) and in the hamburger panel
-// below lg, so they are reachable on every screen size. Auth state is
-// read server-side (getCurrentUser, crash-proof): logged-out visitors
-// see Sign in / Sign up; signed-in users see their name + an Account /
-// Log out menu. A DB failure simply renders the logged-out state.
-import { getCurrentUserSafe } from '../lib/api-helpers';
-
-const user = await getCurrentUserSafe(Astro.cookies);
+// below lg, so they are reachable on every screen size. Same-to-same
+// with ReviewGuru.lk: no visitor sign-in of any kind — logo, nav,
+// search, Write a review.
 ---
 
 <header class="sticky top-0 z-50 border-b border-line bg-white">
@@ -76,40 +72,6 @@ const user = await getCurrentUserSafe(Astro.cookies);
 		</nav>
 
 		<div class="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
-			{
-				user ? (
-					<details class="relative">
-						<summary class="flex h-11 min-h-11 cursor-pointer list-none items-center gap-2 rounded-full border border-line bg-white px-3.5 text-sm font-semibold text-ink transition-colors hover:border-ink [&::-webkit-details-marker]:hidden">
-							<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white" aria-hidden="true">
-								{user.displayName.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?'}
-							</span>
-							<span class="max-w-28 truncate sm:max-w-40">{user.displayName}</span>
-							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-								<path d="m6 9 6 6 6-6"></path>
-							</svg>
-						</summary>
-						<div class="absolute right-0 mt-2 w-48 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-lg">
-							<a href="/account" class="flex min-h-11 items-center px-4 text-[15px] font-medium text-ink transition-colors hover:bg-cream-soft">My account</a>
-							<a href="/logout" class="flex min-h-11 items-center px-4 text-[15px] font-medium text-ink transition-colors hover:bg-cream-soft">Log out</a>
-						</div>
-					</details>
-				) : (
-					<>
-						<a
-							href="/login"
-							class="hidden h-11 min-h-11 items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink transition-colors hover:border-ink sm:inline-flex"
-						>
-							Sign in
-						</a>
-						<a
-							href="/register"
-							class="hidden h-11 min-h-11 items-center justify-center rounded-full bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-dark sm:inline-flex"
-						>
-							Sign up
-						</a>
-					</>
-				)
-			}
 			<a
 				href="/browse"
 				class="flex h-11 min-h-11 items-center gap-1.5 rounded-full bg-ink px-3.5 text-sm font-semibold text-white transition-colors hover:bg-brand sm:px-4"
@@ -157,19 +119,6 @@ const user = await getCurrentUserSafe(Astro.cookies);
 		<a href="/best" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Best of</a>
 		<a href="/categories" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Categories</a>
 		<a href="/contact" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">For business</a>
-		{
-			user ? (
-				<>
-					<a href="/account" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">My account ({user.displayName})</a>
-					<a href="/logout" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Log out</a>
-				</>
-			) : (
-				<>
-					<a href="/login" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Sign in</a>
-					<a href="/register" class="flex min-h-11 items-center rounded-xl px-2 text-[15px] font-semibold text-ink transition-colors hover:bg-cream-soft">Sign up</a>
-				</>
-			)
-		}
 	</nav>
 
 	<!-- Mobile search row -->

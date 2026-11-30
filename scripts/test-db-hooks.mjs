@@ -1,7 +1,7 @@
 // Test-only resolve hook for scripts/test-journey-db.mjs.
 //
 // Two jobs (test-only, never loaded by the app):
-//  1. Redirect the './db' import of src/lib/auth.ts, reviews.ts and
+//  1. Redirect the './db' import of src/lib/reviews.ts and
 //     moderation.ts to scripts/test-db-pgmem.mjs (the in-memory
 //     pg-mem stand-in), so the real DB-backed functions run without
 //     Neon and without any network.

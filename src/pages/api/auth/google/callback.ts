@@ -1,20 +1,24 @@
-// GET /api/auth/google/callback — finish Google sign-in.
+// GET /api/auth/google/callback — finish Google sign-in at post time.
 // Validates `state` against the cookie (CSRF on the OAuth round-trip),
-// exchanges the code for tokens, loads the Google profile, finds or
-// creates the user + oauth_identities row, creates a session and
-// redirects to /account. Any failure redirects to /login with an
-// honest error code the login page explains — never a stack trace.
+// exchanges the code for tokens, loads the Google profile, and sets
+// the signed reviewer cookie (`rgp_reviewer`) — no user row, no
+// session, no account. The visitor is sent back to the write-review
+// page they came from, where their saved draft is waiting. Any
+// failure redirects back there with an honest error code the page
+// explains — never a stack trace.
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { validateCsrfToken } from '../../../../lib/auth';
-import { completeGoogleSignIn } from '../../../../lib/oauth-google';
+import { validateCsrfToken } from '../../../../lib/security';
 import {
-	clientIpHash,
-	isDbNotReadyError,
-	safeAudit,
-	setSessionCookie,
-} from '../../../../lib/api-helpers';
+	REVIEWER_COOKIE_NAME,
+	REVIEWER_TTL_MS,
+	exchangeCodeForTokens,
+	getGoogleUserProfile,
+	safeOAuthNext,
+	signReviewerIdentity,
+} from '../../../../lib/oauth-google';
+import { clientIpHash } from '../../../../lib/api-helpers';
 import { apiLogFields, getRequestId } from '../../../../lib/api-helpers';
 import { logInfo, logWarn } from '../../../../lib/logger';
 
@@ -25,7 +29,9 @@ export const GET: APIRoute = async ({ url, cookies, request, redirect, locals })
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
 	const storedState = cookies.get('rgp_oauth_state')?.value;
+	const next = safeOAuthNext(cookies.get('rgp_oauth_next')?.value);
 	cookies.delete('rgp_oauth_state', { path: '/' });
+	cookies.delete('rgp_oauth_next', { path: '/' });
 
 	if (url.searchParams.get('error')) {
 		logWarn(
@@ -35,7 +41,7 @@ export const GET: APIRoute = async ({ url, cookies, request, redirect, locals })
 				reason: 'user_denied',
 			}),
 		);
-		return redirect('/login?error=google-denied', 302);
+		return redirect(`${next}?error=google-denied`, 302);
 	}
 	if (!code || !state || !validateCsrfToken(state, storedState)) {
 		logWarn(
@@ -45,43 +51,35 @@ export const GET: APIRoute = async ({ url, cookies, request, redirect, locals })
 				reason: !code || !state ? 'missing_code_or_state' : 'state_mismatch',
 			}),
 		);
-		return redirect('/login?error=google-state', 302);
+		return redirect(`${next}?error=google-state`, 302);
 	}
 
 	try {
-		const { user, sessionToken } = await completeGoogleSignIn(
-			code,
-			request.headers.get('user-agent'),
-			clientIpHash(request),
-		);
-		setSessionCookie(cookies, sessionToken);
-		await safeAudit({
-			actorUserId: user.id,
-			action: 'login.google_succeeded',
-			entityType: 'user',
-			entityId: user.id,
-			ipHash: clientIpHash(request),
+		const tokens = await exchangeCodeForTokens(code);
+		const profile = await getGoogleUserProfile(tokens.accessToken);
+		cookies.set(REVIEWER_COOKIE_NAME, signReviewerIdentity(profile), {
+			path: '/',
+			httpOnly: true,
+			secure: import.meta.env.PROD,
+			sameSite: 'lax',
+			maxAge: Math.floor(REVIEWER_TTL_MS / 1000),
 		});
 		logInfo(
-			'auth.google_login_succeeded',
+			'auth.google_signin_succeeded',
 			apiLogFields('GET /api/auth/google/callback', requestId, {
 				status: 302,
-				userId: user.id,
 				ipHash: clientIpHash(request),
 			}),
 		);
-		return redirect('/account', 302);
+		return redirect(next, 302);
 	} catch (err) {
 		logWarn(
-			'auth.google_login_failed',
+			'auth.google_signin_failed',
 			apiLogFields('GET /api/auth/google/callback', requestId, {
 				status: 302,
 			}),
 			err,
 		);
-		if (isDbNotReadyError(err)) {
-			return redirect('/login?error=accounts-setup', 302);
-		}
-		return redirect('/login?error=google-failed', 302);
+		return redirect(`${next}?error=google-failed`, 302);
 	}
 };

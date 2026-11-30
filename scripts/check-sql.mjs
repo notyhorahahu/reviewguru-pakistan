@@ -5,11 +5,10 @@
 // $n placeholders + a params array. NEVER build SQL by interpolating a
 // value into the query text — not a filter value, not a LIMIT, not an
 // ORDER BY. This script fails if it finds:
-//   1. A template literal passed to query() containing ${...}, except
-//      the allowlisted module-internal constant ${USER_COLUMNS} in
-//      src/lib/auth.ts (a fixed column list defined in that same file,
-//      never user input — it is the ONE exception, and it must stay a
-//      file-local constant, never a function argument).
+//   1. A template literal passed to query() containing ${...}.
+//      (The old ${USER_COLUMNS} exception died with src/lib/auth.ts
+//      on 30 Nov 2026 — there are NO exceptions left. The allowlist
+//      below is kept empty for that reason.)
 //   2. String concatenation (`+`) inside a query() call.
 //   3. A `.query(` call anywhere outside src/lib/db.ts (all DB access
 //      goes through the db.ts query() helper — project convention).
@@ -24,7 +23,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
-const ALLOWED_INTERPOLATION = new Set(['USER_COLUMNS']);
+const ALLOWED_INTERPOLATION = new Set([]); // No exceptions remain (auth.ts deleted 30 Nov 2026).
 
 function files(dir) {
 	const out = [];

@@ -1,12 +1,16 @@
-// POST /api/reviews/[id]/helpful — helpful vote (logged-in only).
-// Body { vote: 1 | -1 | 0 (remove my vote) }. One vote per user per
-// review (UNIQUE + upsert). helpful_count is recomputed from
-// review_votes on every vote (COUNT of +1 votes). You cannot vote on
-// your own review, or on a review that is not public (pending/hidden).
+// POST /api/reviews/[id]/helpful — helpful vote, no account needed.
+// The original lets any visitor vote, so voting is anonymous: one
+// vote per BROWSER, guarded by the `rgp_votes` cookie (a JSON map of
+// review id -> vote) AND a per-browser `rgp_voter` id. Body
+// { vote: 1 (helpful) | 0 (remove my vote) }. helpful_count on the
+// review row is adjusted by the vote delta. You cannot vote on a
+// review that is not public (pending/hidden). Clearing cookies lets
+// a browser vote again — that is the honest limit of a no-account
+// vote, and it is stated here rather than hidden.
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { getCurrentUser, requireAuth } from '../../../../lib/auth';
+import { randomUUID } from 'node:crypto';
 import { query } from '../../../../lib/db';
 import {
 	checkCsrf,
@@ -16,11 +20,22 @@ import {
 	handleApiError,
 	json,
 	readJsonBody,
-	safeAudit,
 } from '../../../../lib/api-helpers';
 import { apiLogFields, getRequestId } from '../../../../lib/api-helpers';
-import { logInfo, logWarn } from '../../../../lib/logger';
+import { logInfo } from '../../../../lib/logger';
 import { apiLimiter } from '../../../../lib/rate-limit';
+import {
+	VOTER_COOKIE_NAME,
+	VOTES_COOKIE_NAME,
+	readVotesCookie,
+} from '../../../../lib/security';
+const VOTES_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
+
+function votesCookieValue(votes: Map<number, number>): string {
+	const obj: Record<string, number> = {};
+	for (const [id, vote] of votes) obj[String(id)] = vote;
+	return encodeURIComponent(JSON.stringify(obj));
+}
 
 export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
 	const requestId = getRequestId(locals);
@@ -30,8 +45,6 @@ export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
 		if (!limit.allowed) {
 			return errorJson('Too many requests. Please try again shortly.', 429);
 		}
-		const currentUser = await getCurrentUser(cookies);
-		const user = requireAuth(currentUser);
 		if (!checkCsrf(request, cookies)) return csrfError();
 
 		const reviewId = Number(params.id);
@@ -41,15 +54,15 @@ export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
 		const body = await readJsonBody(request);
 		if (!body) return errorJson('Invalid request body.', 400);
 		const vote = Number(body.vote);
-		if (vote !== 1 && vote !== -1 && vote !== 0) {
-			return errorJson('Vote must be 1 (helpful), -1 (not helpful), or 0 (remove).', 400);
+		if (vote !== 1 && vote !== 0) {
+			return errorJson('Vote must be 1 (helpful) or 0 (remove).', 400);
 		}
 
 		const existing = await query<{
-			user_id: string | null;
 			source: string;
 			status: string;
-		}>('SELECT user_id, source, status FROM reviews WHERE id = $1', [reviewId]);
+			helpful_count: number;
+		}>('SELECT source, status, helpful_count FROM reviews WHERE id = $1', [reviewId]);
 		if (existing.rows.length === 0) {
 			return errorJson('This review does not exist.', 404);
 		}
@@ -57,68 +70,49 @@ export const POST: APIRoute = async ({ request, cookies, params, locals }) => {
 		if (row.source === 'native' && row.status !== 'approved') {
 			return errorJson('This review does not exist.', 404);
 		}
-		if (row.user_id === user.id) {
-			logWarn(
-				'review.vote_forbidden',
-				apiLogFields('POST /api/reviews/[id]/helpful', requestId, {
-					status: 403,
-					reviewId,
-					userId: user.id,
-					reason: 'own_review',
-				}),
-			);
-			return errorJson('You cannot vote on your own review.', 403);
-		}
 
-		if (vote === 0) {
-			await query(
-				'DELETE FROM review_votes WHERE review_id = $1 AND user_id = $2',
-				[reviewId, user.id],
-			);
-		} else {
-			await query(
-				`INSERT INTO review_votes (review_id, user_id, vote)
-				 VALUES ($1, $2, $3)
-				 ON CONFLICT (review_id, user_id)
-				 DO UPDATE SET vote = EXCLUDED.vote, updated_at = now()`,
-				[reviewId, user.id, vote],
-			);
+		const votes = readVotesCookie(cookies.get(VOTES_COOKIE_NAME)?.value);
+		const previousVote = votes.get(reviewId) ?? 0;
+		if (previousVote === vote) {
+			// No change — answer with the current count, no DB write.
+			return json({ ok: true, helpfulCount: row.helpful_count, vote });
 		}
-
-		const recomputed = await query<{ helpful_count: number }>(
+		const delta = vote - previousVote; // +1 (new vote) or -1 (removed)
+		const updated = await query<{ helpful_count: number }>(
 			`UPDATE reviews
-			 SET helpful_count = (
-			   SELECT COUNT(*) FROM review_votes
-			   WHERE review_id = $1 AND vote = 1
-			 )
+			 SET helpful_count = GREATEST(0, helpful_count + $2)
 			 WHERE id = $1
 			 RETURNING helpful_count`,
-			[reviewId],
+			[reviewId, delta],
 		);
-		await safeAudit({
-			actorUserId: user.id,
-			action: 'review.voted',
-			entityType: 'review',
-			entityId: String(reviewId),
-			details: { vote },
-			ipHash,
-		});
+		const helpfulCount = updated.rows[0]?.helpful_count ?? row.helpful_count;
+		if (vote === 1) votes.set(reviewId, 1);
+		else votes.delete(reviewId);
+
+		// Per-browser voter id (shared with reports). Set once, kept.
+		let voterKey = cookies.get(VOTER_COOKIE_NAME)?.value;
+		if (!voterKey) voterKey = randomUUID();
+
 		logInfo(
 			'review.voted',
 			apiLogFields('POST /api/reviews/[id]/helpful', requestId, {
 				status: 200,
 				reviewId,
 				vote,
-				helpfulCount: recomputed.rows[0]?.helpful_count ?? 0,
-				userId: user.id,
+				helpfulCount,
 				ipHash,
 			}),
 		);
-		return json({
-			ok: true,
-			helpfulCount: recomputed.rows[0]?.helpful_count ?? 0,
-			vote,
-		});
+		const res = json({ ok: true, helpfulCount, vote });
+		res.headers.append(
+			'set-cookie',
+			`${VOTES_COOKIE_NAME}=${votesCookieValue(votes)}; Path=/; Max-Age=${VOTES_COOKIE_MAX_AGE}; SameSite=Lax${import.meta.env.PROD ? '; Secure' : ''}`,
+		);
+		res.headers.append(
+			'set-cookie',
+			`${VOTER_COOKIE_NAME}=${voterKey}; Path=/; Max-Age=${VOTES_COOKIE_MAX_AGE}; SameSite=Lax; HttpOnly${import.meta.env.PROD ? '; Secure' : ''}`,
+		);
+		return res;
 	} catch (err) {
 		return handleApiError(err, 'POST /api/reviews/[id]/helpful', requestId);
 	}
