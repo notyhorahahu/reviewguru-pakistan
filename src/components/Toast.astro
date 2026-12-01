@@ -1,8 +1,9 @@
-// Toast — small reusable non-intrusive notification (Phase 3).
+---
+// Toast — small reusable non-intrusive notification.
 // Usage from any page script: window.rgToast('Draft saved.', 'success')
-// or window.rgToast('Something went wrong.', 'error'). No backend is
-// wired to it yet — later phases (review submit, auth) call the same
-// helper. Rendered once in BaseLayout, so it exists on every page.
+// or window.rgToast('Something went wrong.', 'error'). Called by page
+// scripts (e.g. review submit). Rendered once in BaseLayout, so it
+// exists on every page.
 ---
 
 <div
