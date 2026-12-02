@@ -329163,7 +329163,7 @@
       "phone": null,
       "website": null,
       "description": "A restaurant in Rawalpindi.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/monal-restaurant-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "OpenStreetMap node/4804225021"
@@ -329179,7 +329179,7 @@
       "phone": null,
       "website": null,
       "description": "A restaurant in Islamabad.",
-      "coverImage": null,
+      "coverImage": "/images/businesses/monal-restaurant-islamabad.jpg",
       "priceRange": null,
       "addedDate": "2026-11-30",
       "source": "OpenStreetMap node/4804231621"
