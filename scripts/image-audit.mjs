@@ -3,8 +3,9 @@
 //   1. every taxonomy category has a distinct cover in CATEGORY_COVERS
 //      (src/lib/site.ts) and the file exists and is a valid image;
 //   2. every business coverImage in the seed exists and is a valid image;
-//   3. no two businesses share a coverImage, and no business coverImage
-//      is a category-cover file;
+//   3. no two businesses share a coverImage (except same-brand locations
+//      sharing the brand's flagship photo — see brandName()), and no
+//      business coverImage is a category-cover file;
 //   4. no two image files share a SHA-256 (exact duplicate);
 //   5. no two image files are visually similar (pHash Hamming <= 8;
 //      9-12 is a warning for human review);
@@ -59,6 +60,45 @@ export function loadSeed() {
 export function loadManifest() {
 	if (!existsSync(MANIFEST_PATH)) return { images: [] };
 	return JSON.parse(readFileSync(MANIFEST_PATH, 'utf-8'));
+}
+
+// Generic business-type words + stopwords dropped when normalizing a
+// brand name. A shared cover photo is allowed ONLY when every business
+// sharing it has the same normalized brand (same-brand locations, e.g.
+// the three Monal listings). Different brands sharing a cover is still
+// an error — there is no blanket exception.
+const GENERIC_BRAND_WORDS = new Set([
+	'restaurant', 'restaurants', 'resturant', 'cafe', 'cafes', 'coffee',
+	'hotel', 'hotels', 'motel', 'motels', 'bakery', 'bakeries', 'bakers',
+	'pizza', 'pizzas', 'burger', 'burgers', 'foods', 'food', 'kitchen',
+	'kitchens', 'grill', 'grills', 'bbq', 'barbecue', 'barbeque',
+	'sweets', 'sweet', 'mart', 'store', 'stores', 'shop', 'shops',
+	'boutique', 'salon', 'salons', 'spa', 'clinic', 'clinics',
+	'hospital', 'hospitals', 'school', 'schools', 'college', 'colleges',
+	'academy', 'academies', 'gym', 'fitness', 'centre', 'center',
+	'lounge', 'lounges', 'diner', 'diners', 'eatery', 'eateries',
+	'house', 'palace', 'inn', 'inns', 'resort', 'resorts', 'villa', 'villas',
+	'fast', 'point', 'place', 'corner', 'the', 'a', 'an', 'and', 'of',
+	'for', 'in', 'at', 'by', 'with',
+]);
+
+/**
+ * Normalized brand name of a business, for the same-brand cover exception.
+ * Lowercases the name, drops punctuation, generic business-type words,
+ * stopwords and single letters, and joins what remains. Falls back to the
+ * full normalized name when only generic words remain (so e.g. a business
+ * literally called "Sweet Palace" keeps its own distinct brand).
+ * Two businesses are the same brand when brandName() is equal and non-empty.
+ */
+export function brandName(b) {
+	const raw = String(b?.name ?? b?.slug ?? '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, ' ')
+		.trim();
+	if (!raw) return '';
+	const words = raw.split(/\s+/).filter((w) => w.length > 1 && !GENERIC_BRAND_WORDS.has(w));
+	const brand = words.join(' ');
+	return brand || raw;
 }
 
 function listImageFiles() {
@@ -124,8 +164,11 @@ export async function runAudit({ writeReport = true } = {}) {
 		if (!valid(cover)) errors.push(`MISSING-FILE CATEGORY_COVERS '${slug}' -> ${cover} missing or not a valid image`);
 	}
 
-	// 2+3. business covers: exist, valid, unique, never a category cover
-	const seenCover = new Map();
+	// 2+3. business covers: exist, valid, unique, never a category cover.
+	// Same-brand exception: locations of one brand may share the brand's
+	// flagship photo (e.g. the three Monal listings). Different brands
+	// sharing a cover is still an error.
+	const seenCover = new Map(); // coverImage -> { slug, brand }
 	for (const b of withCover) {
 		if (!valid(b.coverImage)) {
 			errors.push(`MISSING-FILE business '${b.slug}' coverImage ${b.coverImage} missing or not a valid image`);
@@ -133,12 +176,20 @@ export async function runAudit({ writeReport = true } = {}) {
 		if (coverPaths.has(b.coverImage)) {
 			errors.push(`WRONG-ASSIGNMENT business '${b.slug}' uses a category-cover file ${b.coverImage} as its own photo`);
 		}
-		if (seenCover.has(b.coverImage)) {
-			errors.push(
-				`DUP-BUSINESS-COVER ${b.coverImage} shared by '${seenCover.get(b.coverImage)}' and '${b.slug}'`,
-			);
+		const prev = seenCover.get(b.coverImage);
+		if (prev) {
+			if (brandName(b) === prev.brand && prev.brand) {
+				warnings.push(
+					`SAME-BRAND-SHARE ${b.coverImage} shared by '${prev.slug}' and '${b.slug}' (brand '${prev.brand}') — allowed, same brand`,
+				);
+			} else {
+				errors.push(
+					`DUP-BUSINESS-COVER ${b.coverImage} shared by '${prev.slug}' and '${b.slug}' (different brands)`,
+				);
+			}
+		} else {
+			seenCover.set(b.coverImage, { slug: b.slug, brand: brandName(b) });
 		}
-		seenCover.set(b.coverImage, b.slug);
 	}
 
 	// 4. exact duplicates by SHA-256
@@ -261,6 +312,7 @@ export async function runAudit({ writeReport = true } = {}) {
 			'## Notes',
 			'',
 			'- Exact duplicates are caught by SHA-256; visually similar images by pHash Hamming distance <= 8 (9–12 = human review).',
+			'- Same-brand exception: locations of one brand may share the brand\'s flagship photo (same normalized brand name — see brandName() in scripts/image-audit.mjs). Different brands sharing a cover is still an error.',
 			'- Every photo is a *representative* licensed photo for its category / business type — none is a photo of the named business itself. See docs/image-sources.md.',
 			'- Fallback: no photo → category cover; no category cover → clean icon + colour placeholder. Never another business’s photo.',
 			'',

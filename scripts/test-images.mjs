@@ -1,7 +1,8 @@
 // ReviewGuru Pakistan — image tests (Worker A).
 // Run: node scripts/test-images.mjs   (exit 0 = all pass, 1 = any fail)
 // Checks:
-//   (a) no two businesses share the same coverImage
+//   (a) no two businesses share the same coverImage (except same-brand
+//       locations sharing the brand's flagship photo — see brandName())
 //   (b) no two category covers are the same file
 //   (c) every category (taxonomy, 16) has a distinct cover
 //   (d) every referenced image file exists and is a valid image
@@ -16,6 +17,7 @@ import {
 	parseTaxonomySlugs,
 	parseCategoryCovers,
 	loadSeed,
+	brandName,
 } from './image-audit.mjs';
 
 const REVIEWED_9 = [
@@ -42,15 +44,25 @@ const covers = parseCategoryCovers();
 const businesses = seed.businesses ?? [];
 const withCover = businesses.filter((b) => b.coverImage);
 
-// (a) no two businesses share the same coverImage
+// (a) no two businesses share the same coverImage — except same-brand
+// locations sharing the brand's flagship photo (see brandName()).
 {
-	const seen = new Map();
+	const seen = new Map(); // coverImage -> { slug, brand }
 	const dupes = [];
+	const sameBrand = [];
 	for (const b of withCover) {
-		if (seen.has(b.coverImage)) dupes.push(`${b.coverImage} (${seen.get(b.coverImage)} + ${b.slug})`);
-		seen.set(b.coverImage, b.slug);
+		const prev = seen.get(b.coverImage);
+		if (prev) {
+			if (brandName(b) === prev.brand && prev.brand) {
+				sameBrand.push(`${b.coverImage} (${prev.slug} + ${b.slug}, brand '${prev.brand}')`);
+			} else {
+				dupes.push(`${b.coverImage} (${prev.slug} + ${b.slug})`);
+			}
+		} else {
+			seen.set(b.coverImage, { slug: b.slug, brand: brandName(b) });
+		}
 	}
-	check('(a) no two businesses share the same coverImage', dupes.length === 0, `${withCover.length} businesses with cover, ${dupes.length} duplicates${dupes.length ? `: ${dupes.join('; ')}` : ''}`);
+	check('(a) no two businesses share the same coverImage', dupes.length === 0, `${withCover.length} businesses with cover, ${dupes.length} duplicates${dupes.length ? `: ${dupes.join('; ')}` : ''}${sameBrand.length ? `; ${sameBrand.length} same-brand share(s) allowed: ${sameBrand.join('; ')}` : ''}`);
 }
 
 // (b) no two category covers are the same file

@@ -61,7 +61,13 @@ Files live in `public/images/businesses/`. Set as `coverImage` in
 hotels, shopping, health-medical and education (those categories have
 no reviewed businesses, so well-known named listings were chosen).
 Each photo is category-relevant and distinct — no two businesses share
-a file, and the audit enforces it by SHA-256 and pHash.
+a file, and the audit enforces it by SHA-256 and pHash. One narrow
+exception: locations of a single brand may share that brand's flagship
+photo — the three Monal listings (monal-islamabad, monal-rawalpindi,
+monal-restaurant-islamabad) share the terrace photo. The audit allows
+it only when the normalized brand names match (see `brandName()` in
+`scripts/image-audit.mjs`); different brands sharing a cover is still
+an error.
 
 | Business | File | Size | Subject | Photographer / creator | Licence | Source URL |
 | --- | --- | --- | --- | --- | --- | --- |
